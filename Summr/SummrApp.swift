@@ -1,13 +1,12 @@
-import SummrCore
 import SwiftUI
 
 @main
 struct SummrApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         Window("Summr", id: "main") {
-            Text(Placeholder.text)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ReceivedURLsView(model: appDelegate.model)
         }
         .defaultSize(width: 520, height: 420)
     }
