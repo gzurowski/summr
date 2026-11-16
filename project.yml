@@ -28,6 +28,25 @@ targets:
         # XcodeGen's defaults are fixed strings; take the versions from the build settings instead.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Imported, not exported: Summr reads the format but does not own it.
+        # Conforming to plain text keeps Quick Look and text editors working.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.zurowski.summr.md5
+            UTTypeDescription: MD5 checksum file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md5]
+        CFBundleDocumentTypes:
+          # Register double-click handler for .md5 files
+          - CFBundleTypeName: MD5 checksum file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [net.zurowski.summr.md5]
+          # Accept any file or folder on the Dock icon
+          - CFBundleTypeName: File or folder
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.data, public.folder]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.zurowski.summr
