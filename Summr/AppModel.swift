@@ -39,6 +39,8 @@ final class AppModel {
     /// Nil until the first input arrives.
     private(set) var job: Job?
     private(set) var phase = Phase.finished
+    /// Set while a job runs, once its speed is known.
+    private(set) var remainingTime: Duration?
     /// Input that arrived during a run, waiting for the user to confirm replacing the job.
     var pendingURLs: [URL]?
     /// Shows the file picker; set by the Choose Files button and File ▸ Open.
@@ -162,6 +164,7 @@ final class AppModel {
         generation += 1
         let generation = generation
         phase = .running
+        remainingTime = nil
         selectedRows = []
 
         if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
@@ -179,12 +182,14 @@ final class AppModel {
         }
     }
 
-    /// Applies the job's events to a local state and publishes it at most every `publishInterval`.
+    /// Applies the job's events to a local state and publishes it, with the time left, at most
+    /// every `publishInterval`.
     private func run<Preparation, Outcome>(
         _ events: AsyncStream<JobEvent<Preparation, Outcome>>, generation: Int,
         publish: (JobState<Preparation, Outcome>) -> Void
     ) async {
         var state = JobState<Preparation, Outcome>()
+        var estimator = RemainingTimeEstimator()
         var lastPublish = ContinuousClock.now
         for await event in events {
             state.apply(event)
@@ -193,6 +198,11 @@ final class AppModel {
                 continue
             }
             lastPublish = now
+            // Not while looking for files, which would count as a slow start.
+            if state.preparation != nil {
+                estimator.record(processedBytes: state.processedBytes, at: now)
+            }
+            remainingTime = estimator.remainingTime(totalBytes: state.totalBytes)
             publish(state)
         }
 

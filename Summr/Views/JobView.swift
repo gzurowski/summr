@@ -57,13 +57,16 @@ struct JobView: View {
             }
         case .verify(_, let state):
             let items = state.preparation?.items ?? []
-            rows(Summary.verify(state, phase: model.phase), count: items.count) { index in
+            rows(Summary.verify(state, phase: model.phase, remainingTime: model.remainingTime), count: items.count) { index in
                 JobRow(item: items[index], status: state.statuses[index], isRunning: isRunning)
             }
         case .create(_, let state):
             let files = state.preparation ?? []
             VStack(spacing: 0) {
-                rows(Summary.create(state, phase: model.phase), count: files.count, selection: $model.selectedRows) { index in
+                rows(
+                    Summary.create(state, phase: model.phase, remainingTime: model.remainingTime), count: files.count,
+                    selection: $model.selectedRows
+                ) { index in
                     JobRow(file: files[index], status: state.statuses[index], isRunning: isRunning)
                 }
                 .copyable(model.selectedChecksumLines.map { [$0] } ?? [])
