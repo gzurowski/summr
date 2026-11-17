@@ -28,6 +28,7 @@ targets:
         # XcodeGen's defaults are fixed strings; take the versions from the build settings instead.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: © 2026 Gregor Zurowski
         # Imported, not exported: Summr reads the format but does not own it.
         # Conforming to plain text keeps Quick Look and text editors working.
         UTImportedTypeDeclarations:
