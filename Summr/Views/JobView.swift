@@ -63,10 +63,8 @@ struct JobView: View {
         case .create(_, let state):
             let files = state.preparation ?? []
             VStack(spacing: 0) {
-                rows(
-                    Summary.create(state, phase: model.phase, remainingTime: model.remainingTime), count: files.count,
-                    selection: $model.selectedRows
-                ) { index in
+                let summary = Summary.create(state, phase: model.phase, remainingTime: model.remainingTime)
+                rows(summary, count: files.count) { index in
                     JobRow(file: files[index], status: state.statuses[index], isRunning: isRunning)
                 }
                 .copyable(model.selectedChecksumLines.map { [$0] } ?? [])
@@ -83,16 +81,16 @@ struct JobView: View {
         }
     }
 
-    private func rows<Row: View>(
-        _ summary: Summary, count: Int, selection: Binding<Set<Int>>? = nil,
-        @ViewBuilder row: @escaping (Int) -> Row
-    ) -> some View {
+    private func rows(_ summary: Summary, count: Int, row: @escaping (Int) -> JobRow) -> some View {
         VStack(spacing: 0) {
             SummaryHeader(summary: summary, stop: model.stop)
             Divider()
-            List(0..<count, id: \.self, selection: selection, rowContent: row)
+            List(0..<count, id: \.self, selection: $model.selectedRows, rowContent: row)
                 .listStyle(.plain)
                 .alternatingRowBackgrounds()
+                .contextMenu(forSelectionType: Int.self) { indices in
+                    JobRow.menu(for: indices.sorted().map(row))
+                }
         }
     }
 }

@@ -11,7 +11,7 @@ struct JobRow: View {
     }
 
     let name: String
-    let path: String
+    let url: URL
     let status: Status
     var detail: String?
     /// For digests.
@@ -30,7 +30,7 @@ struct JobRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .layoutPriority(1)
-                .help(path)
+                .help(url.path(percentEncoded: false))
             Spacer(minLength: 12)
             trailing
         }
@@ -39,10 +39,17 @@ struct JobRow: View {
         .accessibilityLabel(name)
         .accessibilityValue(statusDescription)
         .accessibilityActions {
+            if exists {
+                Button("Show in Finder") { Self.showInFinder([url]) }
+            }
             if copyableText != nil {
                 Button("Copy Hash", action: copy)
             }
         }
+    }
+
+    private var exists: Bool {
+        if case .missing = status { false } else { true }
     }
 
     private var statusDescription: String {
@@ -61,8 +68,7 @@ struct JobRow: View {
         guard let copyableText else {
             return
         }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(copyableText, forType: .string)
+        Self.copyToPasteboard(copyableText)
         didCopy = true
         // The row hides its children from VoiceOver, so the symbol swap goes unnoticed there.
         AccessibilityNotification.Announcement("Hash copied").post()
@@ -123,6 +129,28 @@ struct JobRow: View {
 }
 
 extension JobRow {
+    /// The context menu for the right-clicked rows: all selected rows if the clicked one is selected.
+    @ViewBuilder
+    static func menu(for rows: [JobRow]) -> some View {
+        let urls = rows.filter(\.exists).map(\.url)
+        if !rows.isEmpty {
+            Button("Show in Finder") { showInFinder(urls) }
+                .disabled(urls.isEmpty)
+        }
+        if rows.count == 1, let hash = rows[0].copyableText {
+            Button("Copy Hash") { copyToPasteboard(hash) }
+        }
+    }
+
+    private static func showInFinder(_ urls: [URL]) {
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    private static func copyToPasteboard(_ string: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+    }
+
     /// Bytes read of `size`, so a row's bar fills from its own file.
     private static func fraction(_ bytesRead: Int, of size: Int) -> Double {
         guard size > 0 else {
@@ -134,7 +162,7 @@ extension JobRow {
     /// `isRunning` is false once the job has stopped, so files it was hashing show as waiting.
     init(item: VerifyJob.Item, status: VerifyJob.State.Status, isRunning: Bool) {
         name = item.path
-        path = item.url.path(percentEncoded: false)
+        url = item.url
         switch status {
         case .running(let bytesRead) where isRunning:
             self.status = .running(fraction: Self.fraction(bytesRead, of: item.size))
@@ -156,7 +184,7 @@ extension JobRow {
 
     init(file: InputScanner.File, status: CreateJob.State.Status, isRunning: Bool) {
         name = file.url.lastPathComponent
-        path = file.url.path(percentEncoded: false)
+        url = file.url
         switch status {
         case .running(let bytesRead) where isRunning:
             self.status = .running(fraction: Self.fraction(bytesRead, of: file.size))
