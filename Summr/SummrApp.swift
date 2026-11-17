@@ -7,8 +7,10 @@ struct SummrApp: App {
     var body: some Scene {
         Window("Summr", id: "main") {
             JobView(model: appDelegate.model)
+                .frame(minWidth: 400, minHeight: 280)
         }
         .defaultSize(width: 520, height: 420)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") {
@@ -23,6 +25,9 @@ struct SummrApp: App {
                 .keyboardShortcut("s")
                 .disabled(!appDelegate.model.canSave)
             }
+            // Remove the following command groups:
+            CommandGroup(replacing: .undoRedo) {}
+            CommandGroup(replacing: .help) {}
         }
     }
 }
