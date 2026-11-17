@@ -22,6 +22,8 @@ final class AppModel {
     private(set) var phase = Phase.finished
     /// Input that arrived during a run, waiting for the user to confirm replacing the job.
     var pendingURLs: [URL]?
+    /// Shows the file picker; set by the Choose Files button and File ▸ Open.
+    var isChoosingFiles = false
 
     private var task: Task<Void, Never>?
     /// Identifies the current job, so a replaced job's task can't publish over its successor.
@@ -37,7 +39,7 @@ final class AppModel {
         return first.lastPathComponent
     }
 
-    /// Entry point for all input: Finder, the Dock icon and, later, the window and the Open panel.
+    /// Entry point for all input: Finder, the Dock icon, the window and the file picker.
     func handle(_ urls: [URL]) {
         guard !urls.isEmpty else {
             return

@@ -2,11 +2,35 @@ import SummrCore
 import SwiftUI
 
 /// The latest job: a summary header above one row per file.
+/// Accepts dropped files at any time.
 struct JobView: View {
-    let model: AppModel
+    @Bindable var model: AppModel
+    @State private var isDropTargeted = false
 
     var body: some View {
         content
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.tint, lineWidth: 3)
+                        .padding(4)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                model.handle(urls)
+                return true
+            } isTargeted: {
+                isDropTargeted = $0
+            }
+            .fileImporter(
+                isPresented: $model.isChoosingFiles, allowedContentTypes: [.data, .folder],
+                allowsMultipleSelection: true
+            ) { result in
+                guard case .success(let urls) = result else {
+                    return
+                }
+                model.handle(urls)
+            }
             .navigationTitle(model.title)
             .confirmationDialog(
                 "Stop the current job and start a new one?",
@@ -23,11 +47,9 @@ struct JobView: View {
         let isRunning = model.phase == .running
         switch model.job {
         case nil:
-            Text("Open a .md5 file to verify it, or drop files on the Dock icon to hash them")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            DropZoneView(isTargeted: isDropTargeted) {
+                model.isChoosingFiles = true
+            }
         case .verify(_, let state):
             let items = state.preparation?.items ?? []
             rows(Summary.verify(state, phase: model.phase), count: items.count) { index in

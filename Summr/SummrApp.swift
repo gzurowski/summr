@@ -9,5 +9,13 @@ struct SummrApp: App {
             JobView(model: appDelegate.model)
         }
         .defaultSize(width: 520, height: 420)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Open…") {
+                    appDelegate.model.isChoosingFiles = true
+                }
+                .keyboardShortcut("o")
+            }
+        }
     }
 }
