@@ -6,7 +6,7 @@ struct SummrApp: App {
 
     var body: some Scene {
         Window("Summr", id: "main") {
-            ReceivedURLsView(model: appDelegate.model)
+            JobView(model: appDelegate.model)
         }
         .defaultSize(width: 520, height: 420)
     }
