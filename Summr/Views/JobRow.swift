@@ -19,6 +19,9 @@ struct JobRow: View {
     /// Shows a copy button for this text, the digest of a hashed file.
     var copyableText: String?
 
+    /// Swaps the copy button's symbol for a checkmark briefly after copying.
+    @State private var didCopy = false
+
     var body: some View {
         HStack(spacing: 8) {
             symbol
@@ -60,6 +63,9 @@ struct JobRow: View {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(copyableText, forType: .string)
+        didCopy = true
+        // The row hides its children from VoiceOver, so the symbol swap goes unnoticed there.
+        AccessibilityNotification.Announcement("Hash copied").post()
     }
 
     @ViewBuilder
@@ -95,10 +101,23 @@ struct JobRow: View {
         }
         if copyableText != nil {
             Button(action: copy) {
+                // Sized by the copy symbol, so the shorter checkmark doesn't shrink the row.
                 Image(systemName: "doc.on.doc")
+                    .hidden()
+                    .overlay {
+                        Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
+                            .contentTransition(.symbolEffect(.replace, options: .speed(2)))
+                    }
             }
             .buttonStyle(.borderless)
             .help("Copy Hash")
+            .task(id: didCopy) {
+                guard didCopy else {
+                    return
+                }
+                try? await Task.sleep(for: .seconds(1.5))
+                didCopy = false
+            }
         }
     }
 }
