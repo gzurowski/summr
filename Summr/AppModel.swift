@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 final class AppModel {
     enum Job {
         case verify(checksumFiles: [URL], VerifyJob.State)
-        case create(CreateJob.State)
+        case create(inputs: [URL], CreateJob.State)
     }
 
     enum Phase {
@@ -17,7 +17,24 @@ final class AppModel {
 
     /// Keeps jobs with thousands of files from flooding the main thread.
     private static let publishInterval: Duration = .milliseconds(100)
-    private static let algorithm = HashAlgorithm.md5
+    private static let algorithmKey = "algorithm"
+
+    /// The algorithm of new checksum files, remembered across launches.
+    /// Changing it hashes the files of the current create job again.
+    var algorithm =
+        UserDefaults.standard.string(forKey: algorithmKey).flatMap(HashAlgorithm.init(fileExtension:)) ?? .md5
+    {
+        didSet {
+            guard algorithm != oldValue else {
+                return
+            }
+            UserDefaults.standard.set(algorithm.fileExtension, forKey: Self.algorithmKey)
+            guard case .create(let inputs, _) = job else {
+                return
+            }
+            start(inputs)
+        }
+    }
 
     /// Nil until the first input arrives.
     private(set) var job: Job?
@@ -41,6 +58,20 @@ final class AppModel {
             return "\(first.lastPathComponent) and \(checksumFiles.count - 1) more"
         }
         return first.lastPathComponent
+    }
+
+    var isVerifying: Bool {
+        if case .verify = job { true } else { false }
+    }
+
+    /// The algorithm of what the window shows: the checksum files' while verifying, nil if they
+    /// use several, and otherwise the algorithm of new checksum files.
+    var shownAlgorithm: HashAlgorithm? {
+        guard case .verify(let checksumFiles, _) = job else {
+            return algorithm
+        }
+        let algorithms = Set(checksumFiles.compactMap { HashAlgorithm(fileExtension: $0.pathExtension) })
+        return algorithms.count == 1 ? algorithms.first : nil
     }
 
     /// Entry point for all input: Finder, the Dock icon, the window and the file picker.
@@ -68,7 +99,7 @@ final class AppModel {
     }
 
     private var hashedFiles: [ChecksumExport.HashedFile] {
-        guard case .create(let state) = job else {
+        guard case .create(_, let state) = job else {
             return []
         }
         return state.hashedFiles
@@ -82,8 +113,8 @@ final class AppModel {
         }
         let panel = NSSavePanel()
         panel.directoryURL = ChecksumExport.defaultFolder(for: files.map(\.url))
-        panel.nameFieldStringValue = ChecksumExport.defaultFileName(for: files.map(\.url), algorithm: Self.algorithm)
-        panel.allowedContentTypes = [UTType(filenameExtension: Self.algorithm.fileExtension)].compactMap { $0 }
+        panel.nameFieldStringValue = ChecksumExport.defaultFileName(for: files.map(\.url), algorithm: algorithm)
+        panel.allowedContentTypes = [UTType(filenameExtension: algorithm.fileExtension)].compactMap { $0 }
         panel.canCreateDirectories = true
         let response = if let window = NSApp.keyWindow {
             await panel.beginSheetModal(for: window)
@@ -94,7 +125,7 @@ final class AppModel {
             return
         }
 
-        let list = ChecksumExport.list(files, savedIn: url.deletingLastPathComponent(), algorithm: Self.algorithm)
+        let list = ChecksumExport.list(files, savedIn: url.deletingLastPathComponent(), algorithm: algorithm)
         do {
             try Data(ChecksumFormat.serialize(list).utf8).write(to: url, options: .atomic)
         } catch {
@@ -105,7 +136,7 @@ final class AppModel {
     /// The selected hashed files as checksum lines, with paths relative to the folder that contains
     /// them all. Nil if none of the selected files is hashed.
     var selectedChecksumLines: String? {
-        guard case .create(let state) = job else {
+        guard case .create(_, let state) = job else {
             return nil
         }
         let files = state.hashedFiles(at: selectedRows.filter(state.statuses.indices.contains))
@@ -113,7 +144,7 @@ final class AppModel {
             return nil
         }
         let folder = ChecksumExport.defaultFolder(for: files.map(\.url))
-        let list = ChecksumExport.list(files, savedIn: folder, algorithm: Self.algorithm)
+        let list = ChecksumExport.list(files, savedIn: folder, algorithm: algorithm)
         return String(ChecksumFormat.serialize(list).dropLast())
     }
 
@@ -141,10 +172,10 @@ final class AppModel {
             }
             return
         }
-        job = .create(CreateJob.State())
-        let events = CreateJob.events(for: urls, algorithm: Self.algorithm)
+        job = .create(inputs: urls, CreateJob.State())
+        let events = CreateJob.events(for: urls, algorithm: algorithm)
         task = Task {
-            await run(events, generation: generation) { self.job = .create($0) }
+            await run(events, generation: generation) { self.job = .create(inputs: urls, $0) }
         }
     }
 

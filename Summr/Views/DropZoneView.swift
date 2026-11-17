@@ -1,7 +1,9 @@
+import SummrCore
 import SwiftUI
 
 /// Allows the user to drop files or choose them via a file picker.
 struct DropZoneView: View {
+    let algorithm: HashAlgorithm
     let isTargeted: Bool
     let chooseFiles: () -> Void
 
@@ -11,7 +13,7 @@ struct DropZoneView: View {
                 .font(.system(size: 40))
                 .foregroundStyle(isTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             VStack(spacing: 2) {
-                Text("Drop files to create checksums")
+                Text("Drop files to create \(algorithm.name) checksums")
                 Text("or a checksum file to verify")
             }
             .foregroundStyle(.secondary)

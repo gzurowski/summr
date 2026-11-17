@@ -11,6 +11,8 @@ struct SummrApp: App {
         }
         .defaultSize(width: 520, height: 420)
         .windowResizability(.contentMinSize)
+        // Keeps the title bar as low as without a toolbar
+        .windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") {
@@ -19,7 +21,7 @@ struct SummrApp: App {
                 .keyboardShortcut("o")
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save .md5…") {
+                Button("Save .\(appDelegate.model.algorithm.fileExtension)…") {
                     Task { await appDelegate.model.save() }
                 }
                 .keyboardShortcut("s")

@@ -32,6 +32,11 @@ struct JobView: View {
                 model.handle(urls)
             }
             .navigationTitle(model.title)
+            .toolbar {
+                ToolbarItem {
+                    AlgorithmPicker(model: model)
+                }
+            }
             .confirmationDialog(
                 "Stop the current job and start a new one?",
                 isPresented: Binding(
@@ -47,7 +52,7 @@ struct JobView: View {
         let isRunning = model.phase == .running
         switch model.job {
         case nil:
-            DropZoneView(isTargeted: isDropTargeted) {
+            DropZoneView(algorithm: model.algorithm, isTargeted: isDropTargeted) {
                 model.isChoosingFiles = true
             }
         case .verify(_, let state):
@@ -55,7 +60,7 @@ struct JobView: View {
             rows(Summary.verify(state, phase: model.phase), count: items.count) { index in
                 JobRow(item: items[index], status: state.statuses[index], isRunning: isRunning)
             }
-        case .create(let state):
+        case .create(_, let state):
             let files = state.preparation ?? []
             VStack(spacing: 0) {
                 rows(Summary.create(state, phase: model.phase), count: files.count, selection: $model.selectedRows) { index in
@@ -65,7 +70,7 @@ struct JobView: View {
                 Divider()
                 HStack {
                     Spacer()
-                    Button("Save .md5…") {
+                    Button("Save .\(model.algorithm.fileExtension)…") {
                         Task { await model.save() }
                     }
                     .disabled(!model.canSave)
