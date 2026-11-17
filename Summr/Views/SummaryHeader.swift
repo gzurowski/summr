@@ -101,7 +101,7 @@ extension Summary {
             guard let failure = file.failure else {
                 continue
             }
-            details.append("\(file.url.lastPathComponent): \(failure)")
+            details.append("\(file.url.lastPathComponent): \(failure.reason)")
         }
 
         var summary: Summary =
@@ -122,8 +122,8 @@ extension Summary {
                 Summary(verdict: .failed, title: "\(tally.failed) of \(files(count)) failed", details: details)
             }
         summary.isAccessBlocked =
-            state.statuses.contains(.finished(.unreadable(reason: UnreadableReason.notPermitted)))
-            || checksumFiles.contains { $0.failure == UnreadableReason.notPermitted }
+            state.statuses.contains(where: isBlockedByPrivacySettings)
+            || checksumFiles.contains { $0.failure?.isBlockedByPrivacySettings == true }
         return summary
     }
 
@@ -151,8 +151,22 @@ extension Summary {
             case .finished:
                 Summary(verdict: .failed, title: "\(count - unreadable) of \(files(count)) hashed", details: details)
             }
-        summary.isAccessBlocked = state.statuses.contains(.finished(.unreadable(reason: UnreadableReason.notPermitted)))
+        summary.isAccessBlocked = state.statuses.contains(where: isBlockedByPrivacySettings)
         return summary
+    }
+
+    private static func isBlockedByPrivacySettings(_ status: VerifyJob.State.Status) -> Bool {
+        guard case .finished(.unreadable(let error)) = status else {
+            return false
+        }
+        return error.isBlockedByPrivacySettings
+    }
+
+    private static func isBlockedByPrivacySettings(_ status: CreateJob.State.Status) -> Bool {
+        guard case .finished(.unreadable(let error)) = status else {
+            return false
+        }
+        return error.isBlockedByPrivacySettings
     }
 
     private static func files(_ count: Int) -> String {

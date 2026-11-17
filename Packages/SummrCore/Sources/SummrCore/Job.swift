@@ -70,24 +70,3 @@ enum Job {
         }
     }
 }
-
-/// Reasons for unreadable files that need more than showing them.
-public enum UnreadableReason {
-    /// Given when macOS privacy settings keep Summr out of a location such as Downloads.
-    /// Ordinary file permissions give "Permission denied" instead.
-    public static let notPermitted = POSIXError(.EPERM).reason
-}
-
-extension Error {
-    /// A short description such as "Permission denied", for showing next to a file.
-    var reason: String {
-        let error = self as NSError
-        if error.domain == NSPOSIXErrorDomain {
-            return String(cString: strerror(Int32(error.code)))
-        }
-        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? any Error {
-            return underlying.reason
-        }
-        return error.localizedDescription
-    }
-}

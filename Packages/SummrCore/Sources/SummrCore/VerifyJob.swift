@@ -7,7 +7,7 @@ public enum VerifyJob {
         /// `actual` is lower-case hex.
         case mismatch(actual: String)
         case missing
-        case unreadable(reason: String)
+        case unreadable(ReadError)
     }
 
     public struct Item: Hashable, Sendable {
@@ -24,7 +24,7 @@ public enum VerifyJob {
         public var url: URL
         public var unreadableLines: [ChecksumFormat.UnreadableLine]
         /// Why the checksum file itself couldn't be read, if it couldn't.
-        public var failure: String?
+        public var failure: ReadError?
     }
 
     public struct Preparation: Hashable, Sendable {
@@ -65,7 +65,7 @@ public enum VerifyJob {
             case .success(items[index].expectedDigest): .match
             case .success(let digest): .mismatch(actual: digest)
             case .failure(let error as POSIXError) where [.ENOENT, .ENOTDIR].contains(error.code): .missing
-            case .failure(let error): .unreadable(reason: error.reason)
+            case .failure(let error): .unreadable(ReadError(error))
             }
         }
     }
@@ -78,7 +78,7 @@ public enum VerifyJob {
             do {
                 data = try Data(contentsOf: checksumFile)
             } catch {
-                files.append(ChecksumFile(url: checksumFile, unreadableLines: [], failure: error.reason))
+                files.append(ChecksumFile(url: checksumFile, unreadableLines: [], failure: ReadError(error)))
                 continue
             }
 

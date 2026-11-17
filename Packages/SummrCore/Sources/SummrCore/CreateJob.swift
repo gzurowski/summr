@@ -5,7 +5,7 @@ public enum CreateJob {
     public enum Outcome: Hashable, Sendable {
         /// Lower-case hex.
         case hashed(digest: String)
-        case unreadable(reason: String)
+        case unreadable(ReadError)
     }
 
     /// `prepared` reports the scanned files, see `InputScanner.scan`.
@@ -30,7 +30,7 @@ public enum CreateJob {
         await Job.digest(files.map(\.url), algorithm: algorithm, report: report) { _, result in
             switch result {
             case .success(let digest): .hashed(digest: digest)
-            case .failure(let error): .unreadable(reason: error.reason)
+            case .failure(let error): .unreadable(ReadError(error))
             }
         }
     }

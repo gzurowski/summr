@@ -133,9 +133,9 @@ extension JobRow {
         case .finished(.missing):
             self.status = .missing
             detail = "missing"
-        case .finished(.unreadable(let reason)):
+        case .finished(.unreadable(let error)):
             self.status = .unreadable
-            detail = reason
+            detail = error.reason
         }
     }
 
@@ -152,9 +152,9 @@ extension JobRow {
             detail = digest
             isMonospaced = true
             copyableText = digest
-        case .finished(.unreadable(let reason)):
+        case .finished(.unreadable(let error)):
             self.status = .unreadable
-            detail = reason
+            detail = error.reason
         }
     }
 }

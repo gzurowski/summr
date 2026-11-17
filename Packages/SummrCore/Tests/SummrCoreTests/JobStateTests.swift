@@ -20,8 +20,8 @@ struct JobStateTests {
 
         state.apply(.finished(index: 0, .hashed(digest: "a")))
         state.apply(.started(index: 1))
-        state.apply(.finished(index: 1, .unreadable(reason: "Permission denied")))
-        #expect(state.statuses == [.finished(.hashed(digest: "a")), .finished(.unreadable(reason: "Permission denied")), .waiting])
+        state.apply(.finished(index: 1, .unreadable(ReadError(.EACCES))))
+        #expect(state.statuses == [.finished(.hashed(digest: "a")), .finished(.unreadable(ReadError(.EACCES))), .waiting])
         #expect(state.finishedCount == 2)
         #expect(state.processedBytes == 10)
         #expect(state.fractionCompleted == 10.0 / 15.0)
@@ -54,7 +54,7 @@ struct JobStateTests {
         let item = VerifyJob.Item(path: "a.txt", url: URL(filePath: "/a.txt"), size: 0, expectedDigest: "a")
         var state = VerifyJob.State()
         state.apply(.prepared(VerifyJob.Preparation(items: Array(repeating: item, count: 6), checksumFiles: [])))
-        let outcomes: [VerifyJob.Outcome] = [.match, .match, .mismatch(actual: "b"), .missing, .unreadable(reason: "Permission denied")]
+        let outcomes: [VerifyJob.Outcome] = [.match, .match, .mismatch(actual: "b"), .missing, .unreadable(ReadError(.EACCES))]
         for (index, outcome) in outcomes.enumerated() {
             state.apply(.finished(index: index, outcome))
         }

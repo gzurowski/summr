@@ -57,7 +57,7 @@ struct CreateJobTests {
         #expect(outcomes(of: events) == [
             .hashed(digest: emptyDigest),
             .hashed(digest: foxDigest),
-            .unreadable(reason: "No such file or directory"),
+            .unreadable(ReadError(.ENOENT)),
         ])
     }
 
@@ -130,7 +130,7 @@ struct VerifyJobTests {
             .match,
             .mismatch(actual: foxDigest),
             .missing,
-            .unreadable(reason: "Permission denied"),
+            .unreadable(ReadError(.EACCES)),
         ])
     }
 
@@ -170,7 +170,7 @@ struct VerifyJobTests {
 
         let checksumFiles = try preparation(of: events).checksumFiles
         #expect(checksumFiles.map(\.unreadableLines) == [[ChecksumFormat.UnreadableLine(number: 1, text: "not a checksum")], []])
-        #expect(checksumFiles.map(\.failure) == [nil, "No such file or directory"])
+        #expect(checksumFiles.map(\.failure) == [nil, ReadError(.ENOENT)])
     }
 
     @Test func hashesNothingWhenCancelled() async throws {
