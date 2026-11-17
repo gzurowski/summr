@@ -1,5 +1,14 @@
+import CryptoKit
+
 public enum HashAlgorithm: Sendable {
     case md5
+
+    /// The corresponding CryptoKit hash function type.
+    var hashFunction: any HashFunction.Type {
+        switch self {
+        case .md5: Insecure.MD5.self
+        }
+    }
 
     /// Digest length in bytes.
     public var digestLength: Int {
