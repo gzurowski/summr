@@ -47,6 +47,8 @@ final class AppModel {
     var isChoosingFiles = false
     /// Indices of the selected rows of the current job.
     var selectedRows: Set<Int> = []
+    /// Whether the list scrolls along with the job, until the user scrolls it up.
+    var followsProgress = true
 
     private var task: Task<Void, Never>?
     /// Identifies the current job, so a replaced job's task can't publish over its successor.
@@ -166,6 +168,7 @@ final class AppModel {
         phase = .running
         remainingTime = nil
         selectedRows = []
+        followsProgress = true
 
         if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())

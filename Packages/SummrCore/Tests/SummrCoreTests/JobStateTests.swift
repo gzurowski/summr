@@ -40,6 +40,20 @@ struct JobStateTests {
         #expect(state.fractionCompleted == 1)
     }
 
+    @Test func keepsTheFurthestItemStarted() {
+        var state = CreateJob.State()
+        state.apply(.prepared(files(sizes: [1, 1, 1])))
+        #expect(state.lastStartedIndex == nil)
+
+        state.apply(.started(index: 0))
+        state.apply(.started(index: 2))
+        state.apply(.started(index: 1))
+        #expect(state.lastStartedIndex == 2)
+
+        state.apply(.finished(index: 2, .hashed(digest: "a")))
+        #expect(state.lastStartedIndex == 2)
+    }
+
     @Test func countsItemsWhenAllAreEmpty() {
         var state = CreateJob.State()
         #expect(state.fractionCompleted == 0)
