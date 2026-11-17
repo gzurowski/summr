@@ -36,6 +36,12 @@ targets:
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [md5]
+        # macOS asks once before reading files in these locations:
+        NSDesktopFolderUsageDescription: &access Summr reads the files you give it, and the files listed in checksum files, to hash them.
+        NSDocumentsFolderUsageDescription: *access
+        NSDownloadsFolderUsageDescription: *access
+        NSRemovableVolumesUsageDescription: *access
+        NSNetworkVolumesUsageDescription: *access
         CFBundleDocumentTypes:
           # Register double-click handler for .md5 files
           - CFBundleTypeName: MD5 checksum file

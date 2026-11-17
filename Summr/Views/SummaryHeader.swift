@@ -13,6 +13,8 @@ struct Summary {
     var details: [String] = []
     /// Set while the job runs.
     var progress: Double?
+    /// macOS privacy settings kept Summr from reading some files.
+    var isAccessBlocked = false
 }
 
 struct SummaryHeader: View {
@@ -35,6 +37,10 @@ struct SummaryHeader: View {
                 if let progress = summary.progress {
                     ProgressView(value: progress)
                 }
+                if summary.isAccessBlocked {
+                    privacyHint
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 0)
             if summary.progress != nil {
@@ -43,6 +49,20 @@ struct SummaryHeader: View {
         }
         .padding()
     }
+
+    private var privacyHint: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(
+                "macOS blocked access to some files. Allow Summr under Files and Folders, then open them again.",
+                systemImage: "lock.fill")
+            Button("Open Privacy Settings") {
+                NSWorkspace.shared.open(Self.filesAndFoldersSettings)
+            }
+        }
+    }
+
+    private static let filesAndFoldersSettings = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!
 
     @ViewBuilder
     private func verdictSymbol(_ verdict: Summary.Verdict) -> some View {
@@ -84,23 +104,27 @@ extension Summary {
             details.append("\(file.url.lastPathComponent): \(failure)")
         }
 
-        switch phase {
-        case .running where state.preparation == nil:
-            return Summary(title: "Reading checksums…", progress: 0)
-        case .running:
-            return Summary(
-                title: "\(state.finishedCount) of \(files(count)) checked", details: details,
-                progress: state.fractionCompleted)
-        case .stopped:
-            return Summary(verdict: .stopped, title: "Stopped after \(state.finishedCount) of \(files(count))", details: details)
-        case .finished where count == 0:
-            return Summary(verdict: .empty, title: "No checksums found", details: details)
-        case .finished where tally.failed == 0:
-            let title = count == 1 ? "The file matches" : "All \(count) files match"
-            return Summary(verdict: .passed, title: title, details: details)
-        case .finished:
-            return Summary(verdict: .failed, title: "\(tally.failed) of \(files(count)) failed", details: details)
-        }
+        var summary: Summary =
+            switch phase {
+            case .running where state.preparation == nil:
+                Summary(title: "Reading checksums…", progress: 0)
+            case .running:
+                Summary(
+                    title: "\(state.finishedCount) of \(files(count)) checked", details: details,
+                    progress: state.fractionCompleted)
+            case .stopped:
+                Summary(verdict: .stopped, title: "Stopped after \(state.finishedCount) of \(files(count))", details: details)
+            case .finished where count == 0:
+                Summary(verdict: .empty, title: "No checksums found", details: details)
+            case .finished where tally.failed == 0:
+                Summary(verdict: .passed, title: count == 1 ? "The file matches" : "All \(count) files match", details: details)
+            case .finished:
+                Summary(verdict: .failed, title: "\(tally.failed) of \(files(count)) failed", details: details)
+            }
+        summary.isAccessBlocked =
+            state.statuses.contains(.finished(.unreadable(reason: UnreadableReason.notPermitted)))
+            || checksumFiles.contains { $0.failure == UnreadableReason.notPermitted }
+        return summary
     }
 
     static func create(_ state: CreateJob.State, phase: AppModel.Phase) -> Summary {
@@ -110,22 +134,25 @@ extension Summary {
         }.count
         let details = [counted(unreadable, "unreadable", "unreadable")].compactMap { $0 }
 
-        switch phase {
-        case .running where state.preparation == nil:
-            return Summary(title: "Looking for files…", progress: 0)
-        case .running:
-            return Summary(
-                title: "\(state.finishedCount) of \(files(count)) hashed", details: details,
-                progress: state.fractionCompleted)
-        case .stopped:
-            return Summary(verdict: .stopped, title: "Stopped after \(state.finishedCount) of \(files(count))", details: details)
-        case .finished where count == 0:
-            return Summary(verdict: .empty, title: "No files found")
-        case .finished where unreadable == 0:
-            return Summary(verdict: .passed, title: "\(files(count)) hashed")
-        case .finished:
-            return Summary(verdict: .failed, title: "\(count - unreadable) of \(files(count)) hashed", details: details)
-        }
+        var summary: Summary =
+            switch phase {
+            case .running where state.preparation == nil:
+                Summary(title: "Looking for files…", progress: 0)
+            case .running:
+                Summary(
+                    title: "\(state.finishedCount) of \(files(count)) hashed", details: details,
+                    progress: state.fractionCompleted)
+            case .stopped:
+                Summary(verdict: .stopped, title: "Stopped after \(state.finishedCount) of \(files(count))", details: details)
+            case .finished where count == 0:
+                Summary(verdict: .empty, title: "No files found")
+            case .finished where unreadable == 0:
+                Summary(verdict: .passed, title: "\(files(count)) hashed")
+            case .finished:
+                Summary(verdict: .failed, title: "\(count - unreadable) of \(files(count)) hashed", details: details)
+            }
+        summary.isAccessBlocked = state.statuses.contains(.finished(.unreadable(reason: UnreadableReason.notPermitted)))
+        return summary
     }
 
     private static func files(_ count: Int) -> String {
