@@ -125,25 +125,24 @@ final class AppModel {
         phase = .stopped
     }
 
-    /// Only `.md5` files start a verify job; anything else starts a create job for everything given.
+    /// Only checksum files start a verify job; anything else starts a create job for everything given.
     private func start(_ urls: [URL]) {
         task?.cancel()
         generation += 1
         let generation = generation
-        let algorithm = Self.algorithm
         phase = .running
         selectedRows = []
 
-        if urls.allSatisfy({ $0.pathExtension.lowercased() == algorithm.fileExtension }) {
+        if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())
-            let events = VerifyJob.events(for: urls, algorithm: algorithm)
+            let events = VerifyJob.events(for: urls)
             task = Task {
                 await run(events, generation: generation) { self.job = .verify(checksumFiles: urls, $0) }
             }
             return
         }
         job = .create(CreateJob.State())
-        let events = CreateJob.events(for: urls, algorithm: algorithm)
+        let events = CreateJob.events(for: urls, algorithm: Self.algorithm)
         task = Task {
             await run(events, generation: generation) { self.job = .create($0) }
         }

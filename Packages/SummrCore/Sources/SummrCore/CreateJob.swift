@@ -22,12 +22,12 @@ public enum CreateJob {
     static func run(
         _ urls: [URL], algorithm: HashAlgorithm, report: @escaping @Sendable (Event) -> Void
     ) async {
-        guard let files = try? InputScanner.scan(urls, algorithm: algorithm) else {
+        guard let files = try? InputScanner.scan(urls) else {
             return
         }
         report(.prepared(files))
 
-        await Job.digest(files.map(\.url), algorithm: algorithm, report: report) { _, result in
+        await Job.digest(files.map { ($0.url, algorithm) }, report: report) { _, result in
             switch result {
             case .success(let digest): .hashed(digest: digest)
             case .failure(let error): .unreadable(ReadError(error))

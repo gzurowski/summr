@@ -1,0 +1,3 @@
+; Files in Fixtures/files, with their CRC-32
+files/empty.txt 00000000
+files/hello.txt A04D239E

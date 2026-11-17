@@ -18,6 +18,8 @@ public enum VerifyJob {
         public var size: Int
         /// Lower-case hex.
         public var expectedDigest: String
+        /// From the checksum file's extension.
+        public var algorithm: HashAlgorithm
     }
 
     public struct ChecksumFile: Hashable, Sendable {
@@ -46,21 +48,20 @@ public enum VerifyJob {
         public var failed: Int { mismatched + missing + unreadable }
     }
 
-    public static func events(for checksumFiles: [URL], algorithm: HashAlgorithm) -> AsyncStream<Event> {
+    /// Each checksum file's extension names its algorithm, see `HashAlgorithm(fileExtension:)`.
+    public static func events(for checksumFiles: [URL]) -> AsyncStream<Event> {
         Job.stream { report in
-            await run(checksumFiles, algorithm: algorithm, report: report)
+            await run(checksumFiles, report: report)
         }
     }
 
     @concurrent
-    static func run(
-        _ checksumFiles: [URL], algorithm: HashAlgorithm, report: @escaping @Sendable (Event) -> Void
-    ) async {
-        let preparation = prepare(checksumFiles, algorithm: algorithm)
+    static func run(_ checksumFiles: [URL], report: @escaping @Sendable (Event) -> Void) async {
+        let preparation = prepare(checksumFiles)
         report(.prepared(preparation))
 
         let items = preparation.items
-        await Job.digest(items.map(\.url), algorithm: algorithm, report: report) { index, result in
+        await Job.digest(items.map { ($0.url, $0.algorithm) }, report: report) { index, result in
             switch result {
             case .success(items[index].expectedDigest): .match
             case .success(let digest): .mismatch(actual: digest)
@@ -70,10 +71,15 @@ public enum VerifyJob {
         }
     }
 
-    private static func prepare(_ checksumFiles: [URL], algorithm: HashAlgorithm) -> Preparation {
+    private static func prepare(_ checksumFiles: [URL]) -> Preparation {
         var items: [Item] = []
         var files: [ChecksumFile] = []
         for checksumFile in checksumFiles {
+            guard let algorithm = HashAlgorithm(fileExtension: checksumFile.pathExtension) else {
+                // Not a checksum file: "Inappropriate file type or format".
+                files.append(ChecksumFile(url: checksumFile, unreadableLines: [], failure: ReadError(.EFTYPE)))
+                continue
+            }
             let data: Data
             do {
                 data = try Data(contentsOf: checksumFile)
@@ -88,7 +94,8 @@ public enum VerifyJob {
             for entry in result.list.entries {
                 let url = resolve(entry.path, in: folder)
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-                items.append(Item(path: entry.path, url: url, size: size, expectedDigest: entry.digest))
+                items.append(
+                    Item(path: entry.path, url: url, size: size, expectedDigest: entry.digest, algorithm: algorithm))
             }
         }
         return Preparation(items: items, checksumFiles: files)

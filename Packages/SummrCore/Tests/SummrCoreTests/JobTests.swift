@@ -121,7 +121,7 @@ struct VerifyJobTests {
             \(foxDigest)  locked.txt
             """.utf8))
 
-        let events = await VerifyJob.events(for: [sums], algorithm: .md5).all()
+        let events = await VerifyJob.events(for: [sums]).all()
 
         let items = try preparation(of: events).items
         #expect(items.map(\.path) == ["match.txt", "mismatch.txt", "missing.txt", "locked.txt"])
@@ -134,13 +134,24 @@ struct VerifyJobTests {
         ])
     }
 
+    @Test func usesEachChecksumFilesAlgorithm() async throws {
+        try folder.file("fox.txt", fox)
+        let md5 = try folder.file("fox.md5", Array("\(foxDigest)  fox.txt\n".utf8))
+        let sfv = try folder.file("fox.sfv", Array("fox.txt 414FA339\n".utf8))
+
+        let events = await VerifyJob.events(for: [md5, sfv]).all()
+
+        #expect(try preparation(of: events).items.map(\.algorithm) == [.md5, .crc32])
+        #expect(outcomes(of: events) == [.match, .match])
+    }
+
     @Test func resolvesPathsAgainstEachChecksumFilesFolder() async throws {
         try folder.file("one/a.txt")
         try folder.file("two/a.txt", fox)
         let one = try folder.file("one/sums.md5", Array("\(emptyDigest)  a.txt\n".utf8))
         let two = try folder.file("two/sums.md5", Array("\(foxDigest)  a.txt\n".utf8))
 
-        let events = await VerifyJob.events(for: [one, two], algorithm: .md5).all()
+        let events = await VerifyJob.events(for: [one, two]).all()
 
         #expect(outcomes(of: events) == [.match, .match])
     }
@@ -157,7 +168,7 @@ struct VerifyJobTests {
             \#(foxDigest)  back\slash.txt
             """#.utf8))
 
-        let events = await VerifyJob.events(for: [bare, sums], algorithm: .md5).all()
+        let events = await VerifyJob.events(for: [bare, sums]).all()
 
         #expect(outcomes(of: events) == [.match, .match, .match, .match])
     }
@@ -165,12 +176,13 @@ struct VerifyJobTests {
     @Test func reportsProblemsWithChecksumFiles() async throws {
         let sums = try folder.file("sums.md5", Array("not a checksum\n\(emptyDigest)  missing.txt\n".utf8))
         let missing = folder.url.appending(path: "missing.md5")
+        let unknown = try folder.file("notes.txt", Array("\(emptyDigest)  missing.txt\n".utf8))
 
-        let events = await VerifyJob.events(for: [sums, missing], algorithm: .md5).all()
+        let events = await VerifyJob.events(for: [sums, missing, unknown]).all()
 
         let checksumFiles = try preparation(of: events).checksumFiles
-        #expect(checksumFiles.map(\.unreadableLines) == [[ChecksumFormat.UnreadableLine(number: 1, text: "not a checksum")], []])
-        #expect(checksumFiles.map(\.failure) == [nil, ReadError(.ENOENT)])
+        #expect(checksumFiles.map(\.unreadableLines) == [[ChecksumFormat.UnreadableLine(number: 1, text: "not a checksum")], [], []])
+        #expect(checksumFiles.map(\.failure) == [nil, ReadError(.ENOENT), ReadError(.EFTYPE)])
     }
 
     @Test func hashesNothingWhenCancelled() async throws {
@@ -179,7 +191,7 @@ struct VerifyJobTests {
         let log = EventLog<VerifyJob.Event>()
         withUnsafeCurrentTask { $0?.cancel() }
 
-        await VerifyJob.run([sums], algorithm: .md5, report: log.append)
+        await VerifyJob.run([sums], report: log.append)
 
         #expect(log.events.count == 1)
         #expect(try preparation(of: log.events).items.count == 1)

@@ -12,7 +12,7 @@ struct InputScannerTests {
     /// Scans `items`, given relative to the temporary folder, and returns paths relative to it.
     private func scan(_ items: [String]) throws -> [String] {
         let root = folder.url.resolvingSymlinksInPath().path
-        return try InputScanner.scan(items.map { folder.url.appending(path: $0) }, algorithm: .md5)
+        return try InputScanner.scan(items.map { folder.url.appending(path: $0) })
             .map { String($0.url.pathResolvingFolderLinks.dropFirst(root.count)) }
     }
 
@@ -23,7 +23,7 @@ struct InputScannerTests {
         try folder.file("photos/2024/9.jpg")
 
         #expect(try scan(["photos"]) == ["/photos/2024/9.jpg", "/photos/2024/10.jpg", "/photos/a.jpg", "/photos/b.jpg"])
-        #expect(try InputScanner.scan([folder.url.appending(path: "photos/b.jpg")], algorithm: .md5).map(\.size) == [3])
+        #expect(try InputScanner.scan([folder.url.appending(path: "photos/b.jpg")]).map(\.size) == [3])
     }
 
     @Test func skipsHiddenItemsLinksAndChecksumFilesInFolders() throws {
@@ -32,6 +32,7 @@ struct InputScannerTests {
         try folder.file("photos/.thumbnails/a.jpg")
         try folder.file("photos/photos.md5")
         try folder.file("photos/OLD.MD5")
+        try folder.file("photos/photos.sfv")
         try folder.symbolicLink("photos/link.jpg", to: "a.jpg")
         try folder.symbolicLink("photos/linked folder", to: "..")
         #expect(mkfifo(folder.url.appending(path: "photos/pipe").path, 0o644) == 0)
@@ -46,7 +47,7 @@ struct InputScannerTests {
         try folder.symbolicLink("link.jpg", to: "a.jpg")
 
         #expect(try scan([".hidden", "sums.md5", "link.jpg"]) == ["/.hidden", "/sums.md5", "/link.jpg"])
-        #expect(try InputScanner.scan([folder.url.appending(path: "link.jpg")], algorithm: .md5).map(\.size) == [3])
+        #expect(try InputScanner.scan([folder.url.appending(path: "link.jpg")]).map(\.size) == [3])
     }
 
     @Test func followsFolderLinkGivenExplicitly() throws {

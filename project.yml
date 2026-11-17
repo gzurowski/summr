@@ -31,12 +31,18 @@ targets:
         NSHumanReadableCopyright: © 2026 Gregor Zurowski
         # Imported, not exported: Summr reads the format but does not own it.
         # Conforming to plain text keeps Quick Look and text editors working.
+        # The extensions match HashAlgorithm.fileExtension.
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: net.zurowski.summr.md5
             UTTypeDescription: MD5 checksum file
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [md5]
+          - UTTypeIdentifier: net.zurowski.summr.sfv
+            UTTypeDescription: SFV checksum file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [sfv]
         # macOS asks once before reading files in these locations:
         NSDesktopFolderUsageDescription: &access Summr reads the files you give it, and the files listed in checksum files, to hash them.
         NSDocumentsFolderUsageDescription: *access
@@ -44,11 +50,13 @@ targets:
         NSRemovableVolumesUsageDescription: *access
         NSNetworkVolumesUsageDescription: *access
         CFBundleDocumentTypes:
-          # Register double-click handler for .md5 files
-          - CFBundleTypeName: MD5 checksum file
+          # Register double-click handler for checksum files
+          - CFBundleTypeName: Checksum file
             CFBundleTypeRole: Viewer
             LSHandlerRank: Default
-            LSItemContentTypes: [net.zurowski.summr.md5]
+            LSItemContentTypes:
+              - net.zurowski.summr.md5
+              - net.zurowski.summr.sfv
           # Accept any file or folder on the Dock icon
           - CFBundleTypeName: File or folder
             CFBundleTypeRole: Viewer
