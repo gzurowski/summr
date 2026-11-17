@@ -1,3 +1,4 @@
+import AppKit
 import SummrCore
 import SwiftUI
 
@@ -15,6 +16,8 @@ struct JobRow: View {
     var detail: String?
     /// For digests.
     var isMonospaced = false
+    /// Shows a copy button for this text, the digest of a hashed file.
+    var copyableText: String?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -65,6 +68,17 @@ struct JobRow: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
         }
+        if let copyableText {
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(copyableText, forType: .string)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .accessibilityLabel("Copy Hash")
+            }
+            .buttonStyle(.borderless)
+            .help("Copy Hash")
+        }
     }
 }
 
@@ -112,6 +126,7 @@ extension JobRow {
             self.status = .passed
             detail = digest
             isMonospaced = true
+            copyableText = digest
         case .finished(.unreadable(let reason)):
             self.status = .unreadable
             detail = reason

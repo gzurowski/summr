@@ -16,6 +16,13 @@ struct SummrApp: App {
                 }
                 .keyboardShortcut("o")
             }
+            CommandGroup(replacing: .saveItem) {
+                Button("Save .md5…") {
+                    Task { await appDelegate.model.save() }
+                }
+                .keyboardShortcut("s")
+                .disabled(!appDelegate.model.canSave)
+            }
         }
     }
 }

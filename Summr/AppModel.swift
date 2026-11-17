@@ -1,6 +1,7 @@
-import Foundation
+import AppKit
 import Observation
 import SummrCore
+import UniformTypeIdentifiers
 
 @MainActor
 @Observable
@@ -16,6 +17,7 @@ final class AppModel {
 
     /// Keeps jobs with thousands of files from flooding the main thread.
     private static let publishInterval: Duration = .milliseconds(100)
+    private static let algorithm = HashAlgorithm.md5
 
     /// Nil until the first input arrives.
     private(set) var job: Job?
@@ -24,6 +26,8 @@ final class AppModel {
     var pendingURLs: [URL]?
     /// Shows the file picker; set by the Choose Files button and File ▸ Open.
     var isChoosingFiles = false
+    /// Indices of the selected rows of a create job.
+    var selectedRows: Set<Int> = []
 
     private var task: Task<Void, Never>?
     /// Identifies the current job, so a replaced job's task can't publish over its successor.
@@ -59,6 +63,60 @@ final class AppModel {
         start(urls)
     }
 
+    var canSave: Bool {
+        phase == .finished && !hashedFiles.isEmpty
+    }
+
+    private var hashedFiles: [ChecksumExport.HashedFile] {
+        guard case .create(let state) = job else {
+            return []
+        }
+        return state.hashedFiles
+    }
+
+    /// Asks where to save the hashed files' checksums, defaulting to the folder that contains them all.
+    func save() async {
+        let files = hashedFiles
+        guard canSave else {
+            return
+        }
+        let panel = NSSavePanel()
+        panel.directoryURL = ChecksumExport.defaultFolder(for: files.map(\.url))
+        panel.nameFieldStringValue = ChecksumExport.defaultFileName(for: files.map(\.url), algorithm: Self.algorithm)
+        panel.allowedContentTypes = [UTType(filenameExtension: Self.algorithm.fileExtension)].compactMap { $0 }
+        panel.canCreateDirectories = true
+        let response = if let window = NSApp.keyWindow {
+            await panel.beginSheetModal(for: window)
+        } else {
+            panel.runModal()
+        }
+        guard response == .OK, let url = panel.url else {
+            return
+        }
+
+        let list = ChecksumExport.list(files, savedIn: url.deletingLastPathComponent(), algorithm: Self.algorithm)
+        do {
+            try Data(ChecksumFormat.serialize(list).utf8).write(to: url, options: .atomic)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    /// The selected hashed files as checksum lines, with paths relative to the folder that contains
+    /// them all. Nil if none of the selected files is hashed.
+    var selectedChecksumLines: String? {
+        guard case .create(let state) = job else {
+            return nil
+        }
+        let files = state.hashedFiles(at: selectedRows.filter(state.statuses.indices.contains))
+        guard !files.isEmpty else {
+            return nil
+        }
+        let folder = ChecksumExport.defaultFolder(for: files.map(\.url))
+        let list = ChecksumExport.list(files, savedIn: folder, algorithm: Self.algorithm)
+        return String(ChecksumFormat.serialize(list).dropLast())
+    }
+
     func stop() {
         guard phase == .running else {
             return
@@ -72,8 +130,9 @@ final class AppModel {
         task?.cancel()
         generation += 1
         let generation = generation
-        let algorithm = HashAlgorithm.md5
+        let algorithm = Self.algorithm
         phase = .running
+        selectedRows = []
 
         if urls.allSatisfy({ $0.pathExtension.lowercased() == algorithm.fileExtension }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())

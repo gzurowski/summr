@@ -57,19 +57,32 @@ struct JobView: View {
             }
         case .create(let state):
             let files = state.preparation ?? []
-            rows(Summary.create(state, phase: model.phase), count: files.count) { index in
-                JobRow(file: files[index], status: state.statuses[index], isRunning: isRunning)
+            VStack(spacing: 0) {
+                rows(Summary.create(state, phase: model.phase), count: files.count, selection: $model.selectedRows) { index in
+                    JobRow(file: files[index], status: state.statuses[index], isRunning: isRunning)
+                }
+                .copyable(model.selectedChecksumLines.map { [$0] } ?? [])
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Save .md5…") {
+                        Task { await model.save() }
+                    }
+                    .disabled(!model.canSave)
+                }
+                .padding()
             }
         }
     }
 
     private func rows<Row: View>(
-        _ summary: Summary, count: Int, @ViewBuilder row: @escaping (Int) -> Row
+        _ summary: Summary, count: Int, selection: Binding<Set<Int>>? = nil,
+        @ViewBuilder row: @escaping (Int) -> Row
     ) -> some View {
         VStack(spacing: 0) {
             SummaryHeader(summary: summary, stop: model.stop)
             Divider()
-            List(0..<count, id: \.self, rowContent: row)
+            List(0..<count, id: \.self, selection: selection, rowContent: row)
         }
     }
 }
