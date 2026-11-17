@@ -45,7 +45,7 @@ struct JobRow: View {
     private var statusDescription: String {
         switch status {
         case .waiting: "Waiting"
-        case .running(let fraction): "Hashing, \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+        case .running(let fraction): "Hashing, \(fraction.formatted(.progressPercent))"
         case .matched: "Match"
         case .hashed: "Hashed"
         case .mismatch: "Mismatch"
@@ -85,10 +85,7 @@ struct JobRow: View {
         if case .running(let fraction) = status {
             ProgressView(value: fraction)
                 .frame(width: 80)
-            Text(fraction, format: .percent.precision(.fractionLength(0)))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 40, alignment: .trailing)
+            PercentLabel(fraction: fraction)
         } else if let detail {
             Text(detail)
                 .font(isMonospaced ? .body.monospaced() : .body)

@@ -13,6 +13,8 @@ struct Summary {
     var details: [String] = []
     /// Set while the job runs.
     var progress: Double?
+    /// While the job looks for what to hash, before there's a total to measure progress against.
+    var isPreparing = false
     /// macOS privacy settings kept Summr from reading some files.
     var isAccessBlocked = false
 }
@@ -37,6 +39,9 @@ struct SummaryHeader: View {
                 if let progress = summary.progress {
                     HStack(spacing: 12) {
                         ProgressView(value: progress)
+                        // Takes its space while preparing too, so the bar doesn't shrink when it appears.
+                        PercentLabel(fraction: progress)
+                            .opacity(summary.isPreparing ? 0 : 1)
                         Button("Stop", action: stop)
                     }
                 }
@@ -107,7 +112,7 @@ extension Summary {
         var summary: Summary =
             switch phase {
             case .running where state.preparation == nil:
-                Summary(title: "Reading checksums…", progress: 0)
+                Summary(title: "Reading checksums…", progress: 0, isPreparing: true)
             case .running:
                 Summary(
                     title: "\(state.finishedCount) of \(files(count)) checked", details: details,
@@ -137,7 +142,7 @@ extension Summary {
         var summary: Summary =
             switch phase {
             case .running where state.preparation == nil:
-                Summary(title: "Looking for files…", progress: 0)
+                Summary(title: "Looking for files…", progress: 0, isPreparing: true)
             case .running:
                 Summary(
                     title: "\(state.finishedCount) of \(files(count)) hashed", details: details,
