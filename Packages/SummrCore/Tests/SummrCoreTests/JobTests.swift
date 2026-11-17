@@ -1,0 +1,187 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import SummrCore
+
+private let emptyDigest = "d41d8cd98f00b204e9800998ecf8427e"
+private let fox = Array("The quick brown fox jumps over the lazy dog".utf8)
+private let foxDigest = "9e107d9d372bb6826bd81d3542a419d6"
+
+extension AsyncStream {
+    func all() async -> [Element] {
+        await reduce(into: []) { $0.append($1) }
+    }
+}
+
+/// Collects the events a job reports from several tasks at once.
+private final class EventLog<Event: Sendable>: Sendable {
+    private let storage = Mutex<[Event]>([])
+
+    var events: [Event] { storage.withLock { $0 } }
+
+    func append(_ event: Event) {
+        storage.withLock { $0.append(event) }
+    }
+}
+
+private func preparation<P, O>(of events: [JobEvent<P, O>]) throws -> P {
+    let preparation: P? = if case .prepared(let preparation) = events.first { preparation } else { nil }
+    return try #require(preparation)
+}
+
+/// Each item's outcome, in item order.
+private func outcomes<P, O>(of events: [JobEvent<P, O>]) -> [O] {
+    events
+        .compactMap { if case .finished(let index, let outcome) = $0 { (index, outcome) } else { nil } }
+        .sorted { $0.0 < $1.0 }
+        .map(\.1)
+}
+
+struct CreateJobTests {
+    private let folder: TemporaryDirectory
+
+    init() throws {
+        folder = try TemporaryDirectory()
+    }
+
+    @Test func hashesScannedFiles() async throws {
+        try folder.file("files/empty.txt")
+        try folder.file("files/fox.txt", fox)
+
+        let events = await CreateJob.events(
+            for: [folder.url.appending(path: "files"), folder.url.appending(path: "missing.txt")],
+            algorithm: .md5
+        ).all()
+
+        #expect(try preparation(of: events).map(\.url.lastPathComponent) == ["empty.txt", "fox.txt", "missing.txt"])
+        #expect(outcomes(of: events) == [
+            .hashed(digest: emptyDigest),
+            .hashed(digest: foxDigest),
+            .unreadable(reason: "No such file or directory"),
+        ])
+    }
+
+    @Test func reportsEachFileInOrderWithLimitedParallelism() async throws {
+        for number in 0..<10 {
+            try folder.file("files/\(number).txt", Array("\(number)".utf8))
+        }
+
+        let events = await CreateJob.events(for: [folder.url.appending(path: "files")], algorithm: .md5).all()
+
+        #expect(try preparation(of: events).count == 10)
+        var running: Set<Int> = []
+        var finished: Set<Int> = []
+        var mostRunning = 0
+        for event in events.dropFirst() {
+            switch event {
+            case .prepared:
+                Issue.record("Prepared twice")
+            case .started(let index):
+                #expect(!finished.contains(index))
+                running.insert(index)
+                mostRunning = max(mostRunning, running.count)
+            case .progress(let index, _):
+                #expect(running.contains(index))
+            case .finished(let index, _):
+                #expect(running.remove(index) != nil)
+                finished.insert(index)
+            }
+        }
+        #expect(finished == Set(0..<10))
+        #expect(mostRunning <= Job.maxParallelFiles)
+    }
+
+    @Test func reportsNothingWhenCancelled() async throws {
+        try folder.file("files/fox.txt", fox)
+        let log = EventLog<CreateJob.Event>()
+        withUnsafeCurrentTask { $0?.cancel() }
+
+        await CreateJob.run([folder.url.appending(path: "files")], algorithm: .md5, report: log.append)
+
+        #expect(log.events.isEmpty)
+    }
+}
+
+struct VerifyJobTests {
+    private let folder: TemporaryDirectory
+
+    init() throws {
+        folder = try TemporaryDirectory()
+    }
+
+    @Test func reportsEachOutcome() async throws {
+        try folder.file("match.txt", fox)
+        try folder.file("mismatch.txt", fox)
+        let locked = try folder.file("locked.txt", fox)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        let sums = try folder.file("sums.md5", Array("""
+            \(foxDigest)  match.txt
+            \(emptyDigest)  mismatch.txt
+            \(foxDigest)  missing.txt
+            \(foxDigest)  locked.txt
+            """.utf8))
+
+        let events = await VerifyJob.events(for: [sums], algorithm: .md5).all()
+
+        let items = try preparation(of: events).items
+        #expect(items.map(\.path) == ["match.txt", "mismatch.txt", "missing.txt", "locked.txt"])
+        #expect(items.map(\.size) == [fox.count, fox.count, 0, fox.count])
+        #expect(outcomes(of: events) == [
+            .match,
+            .mismatch(actual: foxDigest),
+            .missing,
+            .unreadable(reason: "Permission denied"),
+        ])
+    }
+
+    @Test func resolvesPathsAgainstEachChecksumFilesFolder() async throws {
+        try folder.file("one/a.txt")
+        try folder.file("two/a.txt", fox)
+        let one = try folder.file("one/sums.md5", Array("\(emptyDigest)  a.txt\n".utf8))
+        let two = try folder.file("two/sums.md5", Array("\(foxDigest)  a.txt\n".utf8))
+
+        let events = await VerifyJob.events(for: [one, two], algorithm: .md5).all()
+
+        #expect(outcomes(of: events) == [.match, .match])
+    }
+
+    @Test func resolvesBareHashesAbsolutePathsAndWindowsSeparators() async throws {
+        try folder.file("fox.txt", fox)
+        try folder.file("absolute.txt", fox)
+        try folder.file("windows/fox.txt", fox)
+        try folder.file(#"back\slash.txt"#, fox)
+        let bare = try folder.file("fox.txt.md5", Array("\(foxDigest)\n".utf8))
+        let sums = try folder.file("sums.md5", Array(#"""
+            \#(foxDigest)  \#(folder.url.path)/absolute.txt
+            \#(foxDigest)  windows\fox.txt
+            \#(foxDigest)  back\slash.txt
+            """#.utf8))
+
+        let events = await VerifyJob.events(for: [bare, sums], algorithm: .md5).all()
+
+        #expect(outcomes(of: events) == [.match, .match, .match, .match])
+    }
+
+    @Test func reportsProblemsWithChecksumFiles() async throws {
+        let sums = try folder.file("sums.md5", Array("not a checksum\n\(emptyDigest)  missing.txt\n".utf8))
+        let missing = folder.url.appending(path: "missing.md5")
+
+        let events = await VerifyJob.events(for: [sums, missing], algorithm: .md5).all()
+
+        let checksumFiles = try preparation(of: events).checksumFiles
+        #expect(checksumFiles.map(\.unreadableLines) == [[ChecksumFormat.UnreadableLine(number: 1, text: "not a checksum")], []])
+        #expect(checksumFiles.map(\.failure) == [nil, "No such file or directory"])
+    }
+
+    @Test func hashesNothingWhenCancelled() async throws {
+        try folder.file("fox.txt", fox)
+        let sums = try folder.file("sums.md5", Array("\(foxDigest)  fox.txt\n".utf8))
+        let log = EventLog<VerifyJob.Event>()
+        withUnsafeCurrentTask { $0?.cancel() }
+
+        await VerifyJob.run([sums], algorithm: .md5, report: log.append)
+
+        #expect(log.events.count == 1)
+        #expect(try preparation(of: log.events).items.count == 1)
+    }
+}

@@ -1,0 +1,96 @@
+import Foundation
+
+/// Checks files against the digests listed in checksum files.
+public enum VerifyJob {
+    public enum Outcome: Hashable, Sendable {
+        case match
+        /// `actual` is lower-case hex.
+        case mismatch(actual: String)
+        case missing
+        case unreadable(reason: String)
+    }
+
+    public struct Item: Hashable, Sendable {
+        /// As written in the checksum file.
+        public var path: String
+        public var url: URL
+        /// In bytes; 0 if the file can't be inspected.
+        public var size: Int
+        /// Lower-case hex.
+        public var expectedDigest: String
+    }
+
+    public struct ChecksumFile: Hashable, Sendable {
+        public var url: URL
+        public var unreadableLines: [ChecksumFormat.UnreadableLine]
+        /// Why the checksum file itself couldn't be read, if it couldn't.
+        public var failure: String?
+    }
+
+    public struct Preparation: Hashable, Sendable {
+        /// The entries of all checksum files, in order.
+        public var items: [Item]
+        public var checksumFiles: [ChecksumFile]
+    }
+
+    public typealias Event = JobEvent<Preparation, Outcome>
+
+    public static func events(for checksumFiles: [URL], algorithm: HashAlgorithm) -> AsyncStream<Event> {
+        Job.stream { report in
+            await run(checksumFiles, algorithm: algorithm, report: report)
+        }
+    }
+
+    @concurrent
+    static func run(
+        _ checksumFiles: [URL], algorithm: HashAlgorithm, report: @escaping @Sendable (Event) -> Void
+    ) async {
+        let preparation = prepare(checksumFiles, algorithm: algorithm)
+        report(.prepared(preparation))
+
+        let items = preparation.items
+        await Job.digest(items.map(\.url), algorithm: algorithm, report: report) { index, result in
+            switch result {
+            case .success(items[index].expectedDigest): .match
+            case .success(let digest): .mismatch(actual: digest)
+            case .failure(let error as POSIXError) where [.ENOENT, .ENOTDIR].contains(error.code): .missing
+            case .failure(let error): .unreadable(reason: error.reason)
+            }
+        }
+    }
+
+    private static func prepare(_ checksumFiles: [URL], algorithm: HashAlgorithm) -> Preparation {
+        var items: [Item] = []
+        var files: [ChecksumFile] = []
+        for checksumFile in checksumFiles {
+            let data: Data
+            do {
+                data = try Data(contentsOf: checksumFile)
+            } catch {
+                files.append(ChecksumFile(url: checksumFile, unreadableLines: [], failure: error.reason))
+                continue
+            }
+
+            let result = ChecksumFormat.parse(data, algorithm: algorithm, fileName: checksumFile.lastPathComponent)
+            files.append(ChecksumFile(url: checksumFile, unreadableLines: result.unreadableLines))
+            let folder = checksumFile.deletingLastPathComponent()
+            for entry in result.list.entries {
+                let url = resolve(entry.path, in: folder)
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                items.append(Item(path: entry.path, url: url, size: size, expectedDigest: entry.digest))
+            }
+        }
+        return Preparation(items: items, checksumFiles: files)
+    }
+
+    /// Resolves relative paths against the checksum file's folder. A path containing `\` is tried
+    /// as written first, then with `/` separators, for files written by Windows tools.
+    static func resolve(_ path: String, in folder: URL) -> URL {
+        let url = URL(filePath: path, relativeTo: folder).absoluteURL
+        guard path.contains("\\"), !FileManager.default.fileExists(atPath: url.path) else {
+            return url
+        }
+        let path = path.replacing("\\", with: "/")
+        return URL(filePath: path, relativeTo: folder).absoluteURL
+    }
+}
