@@ -56,6 +56,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.zurowski.summr
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # No signing identity is installed, so builds are signed ad hoc.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
