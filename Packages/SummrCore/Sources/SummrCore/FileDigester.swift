@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Hashes a file in chunks through one reused buffer, so memory stays flat for any file size.
@@ -12,12 +11,12 @@ public enum FileDigester {
     public static func digest(
         of url: URL, algorithm: HashAlgorithm, progress: (Int) -> Void = { _ in }
     ) throws -> String {
-        try digest(of: url, using: algorithm.hashFunction, progress: progress)
+        try digest(of: url, using: algorithm.hasher, progress: progress)
     }
 
     // POSIX reads rather than memory-mapping: an I/O error on a network or removable volume
     // would crash a mapped read instead of throwing.
-    private static func digest<H: HashFunction>(
+    private static func digest<H: StreamingHasher>(
         of url: URL, using _: H.Type, progress: (Int) -> Void
     ) throws -> String {
         let file = open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)

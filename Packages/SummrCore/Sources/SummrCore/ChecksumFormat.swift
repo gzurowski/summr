@@ -1,6 +1,7 @@
 import Foundation
 
 /// Reads the line styles of `md5sum`, `md5` and OpenSSL, and writes the `md5sum` style.
+/// CRC-32 lists use the SFV layout instead, `<name> <crc>`.
 public enum ChecksumFormat {
     public struct ParseResult: Hashable, Sendable {
         public var list: ChecksumList
@@ -28,7 +29,7 @@ public enum ChecksumFormat {
         }
         for (index, line) in lines.enumerated() {
             let content = line.drop { $0 == " " || $0 == "\t" }
-            if content.isEmpty || content.hasPrefix("#") || content.hasPrefix(";") {
+            if content.isEmpty || parser.isComment(content) {
                 continue
             }
             guard let entry = parser.entry(from: content) else {
@@ -42,12 +43,18 @@ public enum ChecksumFormat {
             unreadableLines: unreadableLines)
     }
 
-    /// Writes one `md5sum` line per entry, sorted by path. Save the result as UTF-8.
+    /// Writes one line per entry, sorted by path. Save the result as UTF-8.
     public static func serialize(_ list: ChecksumList) -> String {
-        list.entries
+        let makeLine = list.algorithm == .crc32 ? sfvLine(for:) : line(for:)
+        return list.entries
             .sorted { $0.path < $1.path }
-            .map(line(for:))
+            .map(makeLine)
             .joined()
+    }
+
+    /// SFV has no escaping
+    private static func sfvLine(for entry: ChecksumList.Entry) -> String {
+        "\(entry.path) \(entry.digest.uppercased())\n"
     }
 
     private static func line(for entry: ChecksumList.Entry) -> String {
@@ -95,8 +102,22 @@ public enum ChecksumFormat {
         let bsdLine = /(?<tag>\w+) ?\((?<name>.+)\) ?= ?(?<hash>[0-9A-Fa-f]+)[ \t]*/
         // md5 -q: "<hash>" alone.
         let bareLine = /(?<hash>[0-9A-Fa-f]+)[ \t]*/
+        // SFV: "<name> <crc>". Several spaces or tabs may separate them, so a name can't end in
+        // whitespace, which Windows doesn't allow anyway.
+        let sfvLine = /(?<name>.+?)[ \t]+(?<hash>[0-9A-Fa-f]+)[ \t]*/
+
+        /// An SFV line starts with the name, which may start with "#", so only ";" marks a comment there.
+        func isComment(_ line: Substring) -> Bool {
+            if algorithm == .crc32 {
+                return line.hasPrefix(";")
+            }
+            return line.hasPrefix("#") || line.hasPrefix(";")
+        }
 
         func entry(from line: Substring) -> ChecksumList.Entry? {
+            if algorithm == .crc32 {
+                return sfvEntry(from: line)
+            }
             if let match = line.wholeMatch(of: bareLine) {
                 return makeEntry(hash: match.hash, path: barePath)
             }
@@ -108,6 +129,14 @@ public enum ChecksumFormat {
             }
             let name = isEscaped ? unescape(fields.name) : String(fields.name)
             return makeEntry(hash: fields.hash, path: name.map(removingDotSlash))
+        }
+
+        /// SFV has neither bare hashes nor escaped names.
+        private func sfvEntry(from line: Substring) -> ChecksumList.Entry? {
+            guard let match = line.wholeMatch(of: sfvLine) else {
+                return nil
+            }
+            return makeEntry(hash: match.hash, path: removingDotSlash(String(match.name)))
         }
 
         private func fields(of line: Substring) -> (hash: Substring, name: Substring)? {

@@ -31,7 +31,8 @@ struct ChecksumExportTests {
         #expect(list.entries.map(\.path) == ["a.jpg", "2024/b.jpg", "/backup/c.jpg"])
     }
 
-    @Test func savedFileVerifiesAgainstTheHashedFiles() async throws {
+    @Test(arguments: HashAlgorithm.allCases)
+    func savedFileVerifiesAgainstTheHashedFiles(_ algorithm: HashAlgorithm) async throws {
         let folder = try TemporaryDirectory()
         try folder.file("photos/a.jpg", Array("a".utf8))
         try folder.file("photos/2024/b.jpg", Array("b".utf8))
@@ -39,17 +40,18 @@ struct ChecksumExportTests {
         let inputs = [folder.url.appending(path: "photos"), folder.url.appending(path: "elsewhere/c.jpg")]
 
         var state = CreateJob.State()
-        for await event in CreateJob.events(for: inputs, algorithm: .md5) {
+        for await event in CreateJob.events(for: inputs, algorithm: algorithm) {
             state.apply(event)
         }
         // Under the `/var` link, while the folder enumerator reported paths under `/private/var`.
         let saveFolder = folder.url.appending(path: "photos")
-        let list = ChecksumExport.list(state.hashedFiles, savedIn: saveFolder, algorithm: .md5)
-        let checksumFile = try folder.file("photos/photos.md5", Array(ChecksumFormat.serialize(list).utf8))
+        let list = ChecksumExport.list(state.hashedFiles, savedIn: saveFolder, algorithm: algorithm)
+        let checksumFile = try folder.file(
+            "photos/photos.\(algorithm.fileExtension)", Array(ChecksumFormat.serialize(list).utf8))
 
         #expect(list.entries.map(\.path).prefix(2) == ["2024/b.jpg", "a.jpg"])
         var verified = VerifyJob.State()
-        for await event in VerifyJob.events(for: [checksumFile], algorithm: .md5) {
+        for await event in VerifyJob.events(for: [checksumFile]) {
             verified.apply(event)
         }
         #expect(VerifyJob.tally(verified) == VerifyJob.Tally(matched: 3))

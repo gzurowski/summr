@@ -51,7 +51,7 @@ struct JobStateTests {
     }
 
     @Test func talliesVerifyOutcomes() {
-        let item = VerifyJob.Item(path: "a.txt", url: URL(filePath: "/a.txt"), size: 0, expectedDigest: "a")
+        let item = VerifyJob.Item(path: "a.txt", url: URL(filePath: "/a.txt"), size: 0, expectedDigest: "a", algorithm: .md5)
         var state = VerifyJob.State()
         state.apply(.prepared(VerifyJob.Preparation(items: Array(repeating: item, count: 6), checksumFiles: [])))
         let outcomes: [VerifyJob.Outcome] = [.match, .match, .mismatch(actual: "b"), .missing, .unreadable(ReadError(.EACCES))]

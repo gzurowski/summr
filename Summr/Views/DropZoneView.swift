@@ -12,7 +12,7 @@ struct DropZoneView: View {
                 .foregroundStyle(isTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             VStack(spacing: 2) {
                 Text("Drop files to create checksums")
-                Text("or a .md5 file to verify")
+                Text("or a checksum file to verify")
             }
             .foregroundStyle(.secondary)
             Button("Choose Files…", action: chooseFiles)

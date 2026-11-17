@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Testing
+import zlib
 @testable import SummrCore
 
 struct FileDigesterTests {
@@ -20,9 +21,17 @@ struct FileDigesterTests {
         #expect(reports.isEmpty)
     }
 
-    @Test func digestsFileSmallerThanOneChunk() throws {
+    @Test(arguments: [
+        (HashAlgorithm.md5, "9e107d9d372bb6826bd81d3542a419d6"),
+        (.crc32, "414fa339"),
+    ])
+    func digestsFileSmallerThanOneChunk(_ algorithm: HashAlgorithm, _ expected: String) throws {
         let file = try folder.file("fox.txt", Array("The quick brown fox jumps over the lazy dog".utf8))
-        #expect(try FileDigester.digest(of: file, algorithm: .md5) == "9e107d9d372bb6826bd81d3542a419d6")
+
+        let digest = try FileDigester.digest(of: file, algorithm: algorithm)
+
+        #expect(digest == expected)
+        #expect(digest.count == algorithm.digestLength * 2)
     }
 
     @Test func digestsFileSpanningSeveralChunks() throws {
@@ -36,6 +45,14 @@ struct FileDigesterTests {
         let expected = Insecure.MD5.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         #expect(digest == expected)
         #expect(reports == [chunk, 2 * chunk, 2 * chunk + 123])
+    }
+
+    @Test func carriesCRC32AcrossChunks() throws {
+        let bytes = (0..<(2 * FileDigester.chunkSize + 123)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 9) }
+        let file = try folder.file("large.bin", bytes)
+
+        let expected = String(format: "%08x", UInt32(crc32_z(0, bytes, bytes.count)))
+        #expect(try FileDigester.digest(of: file, algorithm: .crc32) == expected)
     }
 
     @Test func stopsBetweenChunksWhenCancelled() async throws {

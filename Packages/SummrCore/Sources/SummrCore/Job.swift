@@ -31,17 +31,17 @@ enum Job {
         }
     }
 
-    /// Hashes the files at `urls`, up to `maxParallelFiles` at a time, and reports each one's
-    /// start, progress and outcome. Returns early when the current task is cancelled, without
+    /// Hashes each file with its algorithm, up to `maxParallelFiles` at a time, and reports each
+    /// one's start, progress and outcome. Returns early when the current task is cancelled, without
     /// reporting outcomes for the files it stopped.
     @concurrent
     static func digest<Preparation, Outcome>(
-        _ urls: [URL], algorithm: HashAlgorithm,
+        _ files: [(url: URL, algorithm: HashAlgorithm)],
         report: @escaping @Sendable (JobEvent<Preparation, Outcome>) -> Void,
         outcome: @escaping @Sendable (_ index: Int, Result<String, any Error>) -> Outcome
     ) async {
         await withTaskGroup(of: Void.self) { group in
-            for (index, url) in urls.enumerated() {
+            for (index, file) in files.enumerated() {
                 if index >= maxParallelFiles {
                     await group.next()
                 }
@@ -52,7 +52,7 @@ enum Job {
                     report(.started(index: index))
                     var lastReport = ContinuousClock.now
                     let result = Result {
-                        try FileDigester.digest(of: url, algorithm: algorithm) { bytesRead in
+                        try FileDigester.digest(of: file.url, algorithm: file.algorithm) { bytesRead in
                             let now = ContinuousClock.now
                             guard now - lastReport >= progressInterval else {
                                 return
