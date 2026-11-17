@@ -83,6 +83,7 @@ struct JobView: View {
             SummaryHeader(summary: summary, stop: model.stop)
             Divider()
             List(0..<count, id: \.self, selection: selection, rowContent: row)
+                .alternatingRowBackgrounds()
         }
     }
 }
