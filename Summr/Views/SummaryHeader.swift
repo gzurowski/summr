@@ -35,17 +35,17 @@ struct SummaryHeader: View {
                         .foregroundStyle(.secondary)
                 }
                 if let progress = summary.progress {
-                    ProgressView(value: progress)
+                    HStack(spacing: 12) {
+                        ProgressView(value: progress)
+                        Button("Stop", action: stop)
+                    }
                 }
                 if summary.isAccessBlocked {
                     privacyHint
                         .padding(.top, 4)
                 }
             }
-            Spacer(minLength: 0)
-            if summary.progress != nil {
-                Button("Stop", action: stop)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding()
     }
