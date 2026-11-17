@@ -85,7 +85,6 @@ struct JobRow: View {
         if case .running(let fraction) = status {
             ProgressView(value: fraction)
                 .frame(width: 80)
-            PercentLabel(fraction: fraction)
         } else if let detail {
             Text(detail)
                 .font(isMonospaced ? .body.monospaced() : .body)
