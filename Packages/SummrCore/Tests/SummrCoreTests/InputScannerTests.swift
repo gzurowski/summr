@@ -10,9 +10,9 @@ struct InputScannerTests {
     }
 
     /// Scans `items`, given relative to the temporary folder, and returns paths relative to it.
-    private func scan(_ items: [String]) -> [String] {
+    private func scan(_ items: [String]) throws -> [String] {
         let root = folder.url.resolvingSymlinksInPath().path
-        return InputScanner.scan(items.map { folder.url.appending(path: $0) }, algorithm: .md5)
+        return try InputScanner.scan(items.map { folder.url.appending(path: $0) }, algorithm: .md5)
             .map { String($0.url.pathResolvingFolderLinks.dropFirst(root.count)) }
     }
 
@@ -22,8 +22,8 @@ struct InputScannerTests {
         try folder.file("photos/2024/10.jpg")
         try folder.file("photos/2024/9.jpg")
 
-        #expect(scan(["photos"]) == ["/photos/2024/9.jpg", "/photos/2024/10.jpg", "/photos/a.jpg", "/photos/b.jpg"])
-        #expect(InputScanner.scan([folder.url.appending(path: "photos/b.jpg")], algorithm: .md5).map(\.size) == [3])
+        #expect(try scan(["photos"]) == ["/photos/2024/9.jpg", "/photos/2024/10.jpg", "/photos/a.jpg", "/photos/b.jpg"])
+        #expect(try InputScanner.scan([folder.url.appending(path: "photos/b.jpg")], algorithm: .md5).map(\.size) == [3])
     }
 
     @Test func skipsHiddenItemsLinksAndChecksumFilesInFolders() throws {
@@ -36,7 +36,7 @@ struct InputScannerTests {
         try folder.symbolicLink("photos/linked folder", to: "..")
         #expect(mkfifo(folder.url.appending(path: "photos/pipe").path, 0o644) == 0)
 
-        #expect(scan(["photos"]) == ["/photos/a.jpg"])
+        #expect(try scan(["photos"]) == ["/photos/a.jpg"])
     }
 
     @Test func keepsFilesGivenExplicitly() throws {
@@ -45,29 +45,29 @@ struct InputScannerTests {
         try folder.file("a.jpg", [1, 2, 3])
         try folder.symbolicLink("link.jpg", to: "a.jpg")
 
-        #expect(scan([".hidden", "sums.md5", "link.jpg"]) == ["/.hidden", "/sums.md5", "/link.jpg"])
-        #expect(InputScanner.scan([folder.url.appending(path: "link.jpg")], algorithm: .md5).map(\.size) == [3])
+        #expect(try scan([".hidden", "sums.md5", "link.jpg"]) == ["/.hidden", "/sums.md5", "/link.jpg"])
+        #expect(try InputScanner.scan([folder.url.appending(path: "link.jpg")], algorithm: .md5).map(\.size) == [3])
     }
 
     @Test func followsFolderLinkGivenExplicitly() throws {
         try folder.file("photos/a.jpg")
         try folder.symbolicLink("shortcut", to: "photos")
 
-        #expect(scan(["shortcut"]) == ["/photos/a.jpg"])
+        #expect(try scan(["shortcut"]) == ["/photos/a.jpg"])
     }
 
     @Test func listsEachFileOnce() throws {
         try folder.file("photos/a.jpg")
         try folder.file("photos/b.jpg")
 
-        #expect(scan(["photos/b.jpg", "photos", "photos/a.jpg"]) == ["/photos/b.jpg", "/photos/a.jpg"])
+        #expect(try scan(["photos/b.jpg", "photos", "photos/a.jpg"]) == ["/photos/b.jpg", "/photos/a.jpg"])
     }
 
     @Test func keepsLinkAndItsDestinationApart() throws {
         try folder.file("a.jpg")
         try folder.symbolicLink("link.jpg", to: "a.jpg")
 
-        #expect(scan(["link.jpg", "a.jpg"]) == ["/link.jpg", "/a.jpg"])
+        #expect(try scan(["link.jpg", "a.jpg"]) == ["/link.jpg", "/a.jpg"])
     }
 
     @Test func returnsWhatItCannotReadForHashingToReport() throws {
@@ -76,6 +76,15 @@ struct InputScannerTests {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
 
-        #expect(scan(["photos", "missing.jpg"]) == ["/photos/a.jpg", "/photos/locked", "/missing.jpg"])
+        #expect(try scan(["photos", "missing.jpg"]) == ["/photos/a.jpg", "/photos/locked", "/missing.jpg"])
+    }
+
+    @Test func stopsWhenCancelled() async throws {
+        try folder.file("photos/a.jpg")
+        withUnsafeCurrentTask { $0?.cancel() }
+
+        #expect(throws: CancellationError.self) {
+            try scan(["photos"])
+        }
     }
 }
