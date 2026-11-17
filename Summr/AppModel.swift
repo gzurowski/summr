@@ -45,7 +45,7 @@ final class AppModel {
     var pendingURLs: [URL]?
     /// Shows the file picker; set by the Choose Files button and File ▸ Open.
     var isChoosingFiles = false
-    /// Indices of the selected rows of a create job.
+    /// Indices of the selected rows of the current job.
     var selectedRows: Set<Int> = []
 
     private var task: Task<Void, Never>?
