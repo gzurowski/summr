@@ -10,6 +10,7 @@ public enum CreateJob {
 
     /// `prepared` reports the scanned files, see `InputScanner.scan`.
     public typealias Event = JobEvent<[InputScanner.File], Outcome>
+    public typealias State = JobState<[InputScanner.File], Outcome>
 
     public static func events(for urls: [URL], algorithm: HashAlgorithm) -> AsyncStream<Event> {
         Job.stream { report in

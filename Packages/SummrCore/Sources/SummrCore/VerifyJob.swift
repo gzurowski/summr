@@ -34,6 +34,17 @@ public enum VerifyJob {
     }
 
     public typealias Event = JobEvent<Preparation, Outcome>
+    public typealias State = JobState<Preparation, Outcome>
+
+    /// How many finished items ended in each outcome.
+    public struct Tally: Hashable, Sendable {
+        public var matched = 0
+        public var mismatched = 0
+        public var missing = 0
+        public var unreadable = 0
+
+        public var failed: Int { mismatched + missing + unreadable }
+    }
 
     public static func events(for checksumFiles: [URL], algorithm: HashAlgorithm) -> AsyncStream<Event> {
         Job.stream { report in
@@ -81,6 +92,19 @@ public enum VerifyJob {
             }
         }
         return Preparation(items: items, checksumFiles: files)
+    }
+
+    public static func tally(_ state: State) -> Tally {
+        var tally = Tally()
+        for case .finished(let outcome) in state.statuses {
+            switch outcome {
+            case .match: tally.matched += 1
+            case .mismatch: tally.mismatched += 1
+            case .missing: tally.missing += 1
+            case .unreadable: tally.unreadable += 1
+            }
+        }
+        return tally
     }
 
     /// Resolves relative paths against the checksum file's folder. A path containing `\` is tried
