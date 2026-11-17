@@ -7,7 +7,7 @@ struct JobRow: View {
     enum Status {
         case waiting
         case running(fraction: Double)
-        case passed, mismatch, missing, unreadable
+        case matched, hashed, mismatch, missing, unreadable
     }
 
     let name: String
@@ -31,23 +31,52 @@ struct JobRow: View {
             Spacer(minLength: 12)
             trailing
         }
+        // One element per row, so VoiceOver reads the name and status together.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(statusDescription)
+        .accessibilityActions {
+            if copyableText != nil {
+                Button("Copy Hash", action: copy)
+            }
+        }
+    }
+
+    private var statusDescription: String {
+        switch status {
+        case .waiting: "Waiting"
+        case .running(let fraction): "Hashing, \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+        case .matched: "Match"
+        case .hashed: "Hashed"
+        case .mismatch: "Mismatch"
+        case .missing: "Missing"
+        case .unreadable: ["Unreadable", detail].compactMap { $0 }.joined(separator: ", ")
+        }
+    }
+
+    private func copy() {
+        guard let copyableText else {
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(copyableText, forType: .string)
     }
 
     @ViewBuilder
     private var symbol: some View {
         switch status {
         case .waiting:
-            Image(systemName: "circle.dotted").foregroundStyle(.secondary).accessibilityLabel("Waiting")
+            Image(systemName: "circle.dotted").foregroundStyle(.secondary)
         case .running:
-            ProgressView().controlSize(.mini).accessibilityLabel("Hashing")
-        case .passed:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Done")
+            ProgressView().controlSize(.mini)
+        case .matched, .hashed:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .mismatch:
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.red).accessibilityLabel("Mismatch")
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
         case .missing:
-            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange).accessibilityLabel("Missing")
+            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
         case .unreadable:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Unreadable")
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 
@@ -68,13 +97,9 @@ struct JobRow: View {
                 .truncationMode(.middle)
                 .textSelection(.enabled)
         }
-        if let copyableText {
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(copyableText, forType: .string)
-            } label: {
+        if copyableText != nil {
+            Button(action: copy) {
                 Image(systemName: "doc.on.doc")
-                    .accessibilityLabel("Copy Hash")
             }
             .buttonStyle(.borderless)
             .help("Copy Hash")
@@ -101,7 +126,7 @@ extension JobRow {
         case .waiting, .running:
             self.status = .waiting
         case .finished(.match):
-            self.status = .passed
+            self.status = .matched
         case .finished(.mismatch):
             self.status = .mismatch
             detail = "mismatch"
@@ -123,7 +148,7 @@ extension JobRow {
         case .waiting, .running:
             self.status = .waiting
         case .finished(.hashed(let digest)):
-            self.status = .passed
+            self.status = .hashed
             detail = digest
             isMonospaced = true
             copyableText = digest
