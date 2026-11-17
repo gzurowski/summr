@@ -219,8 +219,13 @@ extension Summary {
         return "\(bytes) – About \(time) remaining"
     }
 
+    /// Zero-padded as in Finder, such as "1.00 GB", so the text keeps its width while it counts up.
     private static func byteCount(_ bytes: Int) -> String {
-        Int64(bytes).formatted(.byteCount(style: .file, spellsOutZero: false))
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.zeroPadsFractionDigits = true
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: Int64(bytes))
     }
 
     /// Steps of 5 seconds below a minute, whole minutes above, so the estimate doesn't flicker.
