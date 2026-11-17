@@ -21,6 +21,13 @@ public enum HashAlgorithm: CaseIterable, Sendable {
         }
     }
 
+    var lineFormat: any LineFormat.Type {
+        switch self {
+        case .md5: HashListFormat.self
+        case .crc32: SFVFormat.self
+        }
+    }
+
     /// Digest length in bytes.
     public var digestLength: Int {
         switch self {
