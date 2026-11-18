@@ -27,6 +27,8 @@ public struct JobState<Preparation: JobPreparation, Outcome: Sendable>: Sendable
     /// In bytes, in item order.
     public private(set) var sizes: [Int] = []
     public private(set) var finishedCount = 0
+    /// The furthest item started so far. Items start in order, so this is how far the job has got.
+    public private(set) var lastStartedIndex: Int?
     public private(set) var totalBytes = 0
     /// Bytes of finished items plus those read so far of running items, never more than an item's size.
     public private(set) var processedBytes = 0
@@ -53,6 +55,8 @@ public struct JobState<Preparation: JobPreparation, Outcome: Sendable>: Sendable
             totalBytes = sizes.reduce(0, +)
         case .started(let index):
             statuses[index] = .running(bytesRead: 0)
+            // Parallel items can report their start slightly out of order.
+            lastStartedIndex = max(lastStartedIndex ?? index, index)
         case .progress(let index, let bytesRead):
             setProcessedBytes(of: index, to: bytesRead)
             statuses[index] = .running(bytesRead: bytesRead)

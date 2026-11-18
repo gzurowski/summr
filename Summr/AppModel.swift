@@ -49,8 +49,9 @@ final class AppModel {
     var selectedRows: Set<Int> = []
 
     private var task: Task<Void, Never>?
-    /// Identifies the current job, so a replaced job's task can't publish over its successor.
-    private var generation = 0
+    /// Identifies the current job, so a replaced job's task can't publish over its successor
+    /// and its list starts afresh.
+    private(set) var generation = 0
 
     var title: String {
         guard case .verify(let checksumFiles, _) = job, let first = checksumFiles.first else {
