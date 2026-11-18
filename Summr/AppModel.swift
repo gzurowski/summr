@@ -46,20 +46,12 @@ final class AppModel {
     /// Shows the file picker; set by the Choose Files button and File ▸ Open.
     var isChoosingFiles = false
     /// Indices of the selected rows of the current job.
-    var selectedRows: Set<Int> = [] {
-        didSet {
-            guard !selectedRows.isEmpty else {
-                return
-            }
-            followsProgress = false
-        }
-    }
-    /// Whether the list scrolls along with the job, until the user scrolls it or selects rows.
-    var followsProgress = true
+    var selectedRows: Set<Int> = []
 
     private var task: Task<Void, Never>?
-    /// Identifies the current job, so a replaced job's task can't publish over its successor.
-    private var generation = 0
+    /// Identifies the current job, so a replaced job's task can't publish over its successor
+    /// and its list starts afresh.
+    private(set) var generation = 0
 
     var title: String {
         guard case .verify(let checksumFiles, _) = job, let first = checksumFiles.first else {
@@ -175,7 +167,6 @@ final class AppModel {
         phase = .running
         remainingTime = nil
         selectedRows = []
-        followsProgress = true
 
         if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())

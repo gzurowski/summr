@@ -6,7 +6,6 @@ import SwiftUI
 struct JobView: View {
     @Bindable var model: AppModel
     @State private var isDropTargeted = false
-    @State private var isScrollingToProgress = false
 
     var body: some View {
         content
@@ -89,40 +88,59 @@ struct JobView: View {
         VStack(spacing: 0) {
             SummaryHeader(summary: summary, stop: model.stop)
             Divider()
-            ScrollViewReader { proxy in
-                List(0..<count, id: \.self, selection: $model.selectedRows, rowContent: row)
-                    .listStyle(.plain)
-                    .alternatingRowBackgrounds()
-                    .contextMenu(forSelectionType: Int.self) { indices in
-                        JobRow.menu(for: indices.sorted().map(row))
+            List(0..<count, id: \.self, selection: $model.selectedRows, rowContent: row)
+                .listStyle(.plain)
+                .alternatingRowBackgrounds()
+                .contextMenu(forSelectionType: Int.self) { indices in
+                    JobRow.menu(for: indices.sorted().map(row))
+                }
+                .modifier(FollowProgress(lastStarted: lastStarted, selection: model.selectedRows))
+                .id(model.generation)
+        }
+    }
+}
+
+/// Keeps the furthest started row at the bottom of the list, below the rows that just finished,
+/// until the user scrolls the list or selects rows.
+private struct FollowProgress: ViewModifier {
+    let lastStarted: Int?
+    let selection: Set<Int>
+
+    @State private var isFollowing = true
+    @State private var isScrollingToProgress = false
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content
+                // The list's scroll phase stays idle on macOS, so the user scrolling is told by the
+                // offset moving without following having asked for it.
+                .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
+                    // Resizing the window can move the offset by itself.
+                    guard new.contentOffset.y != old.contentOffset.y,
+                        new.containerSize == old.containerSize
+                    else {
+                        return
                     }
-                    // The list's scroll phase stays idle on macOS, so the user scrolling is told by the
-                    // offset moving without following having asked for it.
-                    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
-                        // Shrinking content, as when the next job starts, or resizing the window can move
-                        // the offset by itself.
-                        guard new.contentOffset.y != old.contentOffset.y,
-                            new.contentSize.height >= old.contentSize.height,
-                            new.containerSize == old.containerSize
-                        else {
-                            return
-                        }
-                        // Following only ever scrolls down.
-                        if isScrollingToProgress, new.contentOffset.y > old.contentOffset.y {
-                            isScrollingToProgress = false
-                            return
-                        }
-                        model.followsProgress = false
+                    // Following only ever scrolls down.
+                    if isScrollingToProgress, new.contentOffset.y > old.contentOffset.y {
+                        isScrollingToProgress = false
+                        return
                     }
-                    // Keeps the furthest started row at the bottom, below the rows that just finished.
-                    .onChange(of: lastStarted, initial: true) { _, index in
-                        guard model.followsProgress, let index else {
-                            return
-                        }
-                        isScrollingToProgress = true
-                        proxy.scrollTo(index, anchor: .bottom)
+                    isFollowing = false
+                }
+                .onChange(of: selection.isEmpty) { _, isEmpty in
+                    guard !isEmpty else {
+                        return
                     }
-            }
+                    isFollowing = false
+                }
+                .onChange(of: lastStarted, initial: true) { _, index in
+                    guard isFollowing, let index else {
+                        return
+                    }
+                    isScrollingToProgress = true
+                    proxy.scrollTo(index, anchor: .bottom)
+                }
         }
     }
 }
