@@ -1,13 +1,14 @@
 import AppKit
+import SummrCore
 
 /// Owns the model, because Finder can deliver files before the window exists.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
 
-    // A single window has no use for tabs; this also drops the tab items from the View menu.
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        NSApp.servicesProvider = self
     }
 
     // Unlike SwiftUI's onOpenURL, this gets all files of one open action in a single call.
@@ -18,5 +19,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Summr has a single window, so closing it ends the job and the app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    /// The "Verify with Summr" service (right-click menu), declared under NSServices in project.yml.
+    @objc func verifyChecksumFiles(
+        _ pasteboard: NSPasteboard, userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        let urls =
+            pasteboard.readObjects(
+                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+
+        let checksumFiles = urls.filter { HashAlgorithm(fileExtension: $0.pathExtension) != nil }
+        guard !checksumFiles.isEmpty else {
+            error.pointee = "Choose .md5 or .sfv files to verify."
+            return
+        }
+
+        NSWorkspace.shared.open(
+            checksumFiles, withApplicationAt: Bundle.main.bundleURL,
+            configuration: NSWorkspace.OpenConfiguration())
     }
 }

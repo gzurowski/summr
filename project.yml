@@ -62,6 +62,16 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
             LSItemContentTypes: [public.data, public.folder]
+        # Add "Verify with Summr" to the context menu:
+        NSServices:
+          - NSMenuItem:
+              default: Verify with Summr
+            NSMessage: verifyChecksumFiles
+            NSPortName: Summr
+            NSRequiredContext: {}
+            NSSendFileTypes:
+              - net.zurowski.summr.md5
+              - net.zurowski.summr.sfv
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.zurowski.summr
