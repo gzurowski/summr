@@ -46,8 +46,15 @@ final class AppModel {
     /// Shows the file picker; set by the Choose Files button and File ▸ Open.
     var isChoosingFiles = false
     /// Indices of the selected rows of the current job.
-    var selectedRows: Set<Int> = []
-    /// Whether the list scrolls along with the job, until the user scrolls it up.
+    var selectedRows: Set<Int> = [] {
+        didSet {
+            guard !selectedRows.isEmpty else {
+                return
+            }
+            followsProgress = false
+        }
+    }
+    /// Whether the list scrolls along with the job, until the user scrolls it or selects rows.
     var followsProgress = true
 
     private var task: Task<Void, Never>?

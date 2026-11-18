@@ -116,8 +116,7 @@ struct JobView: View {
                     }
                     // Keeps the furthest started row at the bottom, below the rows that just finished.
                     .onChange(of: lastStarted, initial: true) { _, index in
-                        // Selected rows stay put, to be copied or shown in Finder.
-                        guard model.followsProgress, model.selectedRows.isEmpty, let index else {
+                        guard model.followsProgress, let index else {
                             return
                         }
                         isScrollingToProgress = true
