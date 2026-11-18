@@ -6,6 +6,7 @@ import SwiftUI
 struct JobView: View {
     @Bindable var model: AppModel
     @State private var isDropTargeted = false
+    @State private var isScrollingToProgress = false
 
     var body: some View {
         content
@@ -96,14 +97,19 @@ struct JobView: View {
                         JobRow.menu(for: indices.sorted().map(row))
                     }
                     // The list's scroll phase stays idle on macOS, so the user scrolling is told by the
-                    // offset: following only ever scrolls down.
+                    // offset moving without following having asked for it.
                     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
                         // Shrinking content, as when the next job starts, or resizing the window can move
-                        // the offset up by itself.
-                        guard new.contentOffset.y < old.contentOffset.y,
+                        // the offset by itself.
+                        guard new.contentOffset.y != old.contentOffset.y,
                             new.contentSize.height >= old.contentSize.height,
                             new.containerSize == old.containerSize
                         else {
+                            return
+                        }
+                        // Following only ever scrolls down.
+                        if isScrollingToProgress, new.contentOffset.y > old.contentOffset.y {
+                            isScrollingToProgress = false
                             return
                         }
                         model.followsProgress = false
@@ -114,6 +120,7 @@ struct JobView: View {
                         guard model.followsProgress, model.selectedRows.isEmpty, let index else {
                             return
                         }
+                        isScrollingToProgress = true
                         proxy.scrollTo(index, anchor: .bottom)
                     }
             }
