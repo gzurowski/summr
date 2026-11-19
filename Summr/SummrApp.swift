@@ -20,7 +20,7 @@ struct SummrApp: App {
                 }
                 .keyboardShortcut("o")
             }
-            CommandGroup(replacing: .saveItem) {
+            CommandGroup(after: .saveItem) {
                 Button("Save .\(appDelegate.model.algorithm.fileExtension)…") {
                     Task { await appDelegate.model.save() }
                 }
