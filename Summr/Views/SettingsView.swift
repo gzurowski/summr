@@ -8,12 +8,12 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Parallel processing", selection: $settings.filesAtOnce) {
-                    Text("Automatic").tag(0)
+                Picker("Parallel processing", selection: $settings.parallelism) {
+                    Text("Automatic").tag(Parallelism.automatic)
                     Divider()
-                    Text("Off").tag(1)
+                    Text("Off").tag(Parallelism.files(1))
                     ForEach(fileCounts, id: \.self) { count in
-                        Text("\(count) files").tag(count)
+                        Text("\(count) files").tag(Parallelism.files(count))
                     }
                 }
             } footer: {
@@ -48,12 +48,15 @@ struct SettingsView: View {
         .fixedSize()
     }
 
-    /// Even counts up to one file per physical core.
+    /// Even counts up to one file per physical core, plus the chosen count, which may come from a
+    /// Mac with more cores.
     private var fileCounts: [Int] {
-        Set(stride(from: 2, through: Parallelism.mostFiles, by: 2))
-            .union([Parallelism.mostFiles, settings.filesAtOnce])
-            .filter { $0 > 1 }
-            .sorted()
+        var counts = Set(stride(from: 2, through: Parallelism.mostFiles, by: 2))
+        counts.insert(Parallelism.mostFiles)
+        if case .files(let count) = settings.parallelism {
+            counts.insert(count)
+        }
+        return counts.filter { $0 > 1 }.sorted()
     }
 
     /// A checksum file of `algorithm` as the settings write it.
