@@ -48,12 +48,14 @@ final class AppSettings {
         case .md5:
             ChecksumFormat.WriteOptions(hashListStyle: hashListStyle, uppercase: hashListUppercase)
         case .crc32:
-            ChecksumFormat.WriteOptions(
-                uppercase: sfvUppercase, comment: sfvComment ? Self.generatedBy : nil)
+            ChecksumFormat.WriteOptions(uppercase: sfvUppercase)
         }
     }
 
-    private static var generatedBy: String {
+    func comment(for algorithm: HashAlgorithm) -> String? {
+        guard algorithm == .crc32, sfvComment else {
+            return nil
+        }
         let version =
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         let app = ["Summr", version].compactMap(\.self).joined(separator: " ")

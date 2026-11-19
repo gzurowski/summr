@@ -137,7 +137,8 @@ final class AppModel {
 
         let list = ChecksumExport.list(
             files, savedIn: url.deletingLastPathComponent(), algorithm: algorithm)
-        let text = ChecksumFormat.serialize(list, options: settings.writeOptions(for: algorithm))
+        let text = ChecksumFormat.serialize(
+            list, options: settings.writeOptions(for: algorithm), comment: settings.comment(for: algorithm))
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
         } catch {
@@ -157,8 +158,7 @@ final class AppModel {
         }
         let folder = ChecksumExport.defaultFolder(for: files.map(\.url))
         let list = ChecksumExport.list(files, savedIn: folder, algorithm: algorithm)
-        var options = settings.writeOptions(for: algorithm)
-        options.comment = nil
+        let options = settings.writeOptions(for: algorithm)
         return String(ChecksumFormat.serialize(list, options: options).dropLast())
     }
 

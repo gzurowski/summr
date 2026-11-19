@@ -23,17 +23,14 @@ public enum ChecksumFormat {
         case bsd
     }
 
-    /// How `serialize` writes a checksum file. Parsing reads every style regardless.
+    /// The line style and letter case of checksum entries. Parsing reads every style regardless.
     public struct WriteOptions: Hashable, Sendable {
         public var hashListStyle: HashListStyle
         public var uppercase: Bool
-        /// Written as a comment line before the entries.
-        public var comment: String?
 
-        public init(hashListStyle: HashListStyle = .gnu, uppercase: Bool = false, comment: String? = nil) {
+        public init(hashListStyle: HashListStyle = .gnu, uppercase: Bool = false) {
             self.hashListStyle = hashListStyle
             self.uppercase = uppercase
-            self.comment = comment
         }
     }
 
@@ -69,9 +66,9 @@ public enum ChecksumFormat {
     }
 
     /// Writes the comment, if any, then one line per entry, sorted by path. Save the result as UTF-8.
-    public static func serialize(_ list: ChecksumList, options: WriteOptions) -> String {
+    public static func serialize(_ list: ChecksumList, options: WriteOptions, comment: String? = nil) -> String {
         let format = list.algorithm.lineFormat
-        let comment = options.comment.map { [format.commentPrefix + $0] } ?? []
+        let header = comment.map { [format.commentPrefix + $0] } ?? []
         let entries = list.entries
             .sorted { $0.path < $1.path }
             .map { entry in
@@ -79,7 +76,7 @@ public enum ChecksumFormat {
                     digest: options.uppercase ? entry.digest.uppercased() : entry.digest, path: entry.path,
                     algorithm: list.algorithm, style: options.hashListStyle)
             }
-        return (comment + entries).map { $0 + "\n" }.joined()
+        return (header + entries).map { $0 + "\n" }.joined()
     }
 
     /// Nil unless the digest has the algorithm's length and the path names something.

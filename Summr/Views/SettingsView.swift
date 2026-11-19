@@ -60,7 +60,8 @@ struct SettingsView: View {
         let list = ChecksumList(
             algorithm: algorithm, entries: [ChecksumList.Entry(digest: digest, path: "photo.jpg")])
         let options = settings.writeOptions(for: algorithm)
-        let text = String(ChecksumFormat.serialize(list, options: options).dropLast())
+        let text = String(
+            ChecksumFormat.serialize(list, options: options, comment: settings.comment(for: algorithm)).dropLast())
         return Text(text)
             .font(.callout.monospaced())
             .foregroundStyle(.secondary)
