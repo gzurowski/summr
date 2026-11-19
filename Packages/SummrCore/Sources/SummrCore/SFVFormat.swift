@@ -19,7 +19,12 @@ struct SFVFormat: LineFormat {
         return (match.hash, String(match.name))
     }
 
-    static func line(for entry: ChecksumList.Entry) -> String {
-        "\(entry.path) \(entry.digest.uppercased())\n"
+    static let commentPrefix = "; "
+
+    /// SFV has a single line style.
+    static func line(
+        digest: String, path: String, algorithm _: HashAlgorithm, style _: ChecksumFormat.HashListStyle
+    ) -> String {
+        "\(path) \(digest)"
     }
 }

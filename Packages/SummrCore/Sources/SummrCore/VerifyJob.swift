@@ -49,19 +49,24 @@ public enum VerifyJob {
     }
 
     /// Each checksum file's extension names its algorithm, see `HashAlgorithm(fileExtension:)`.
-    public static func events(for checksumFiles: [URL]) -> AsyncStream<Event> {
+    public static func events(for checksumFiles: [URL], parallelism: Parallelism = .automatic)
+        -> AsyncStream<Event>
+    {
         Job.stream { report in
-            await run(checksumFiles, report: report)
+            await run(checksumFiles, parallelism: parallelism, report: report)
         }
     }
 
     @concurrent
-    static func run(_ checksumFiles: [URL], report: @escaping @Sendable (Event) -> Void) async {
+    static func run(
+        _ checksumFiles: [URL], parallelism: Parallelism = .automatic,
+        report: @escaping @Sendable (Event) -> Void
+    ) async {
         let preparation = prepare(checksumFiles)
         report(.prepared(preparation))
 
         let items = preparation.items
-        await Job.digest(items.map { ($0.url, $0.algorithm) }, report: report) { index, result in
+        await Job.digest(items.map { ($0.url, $0.algorithm) }, parallelism: parallelism, report: report) { index, result in
             switch result {
             case .success(items[index].expectedDigest): .match
             case .success(let digest): .mismatch(actual: digest)

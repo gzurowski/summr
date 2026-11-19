@@ -31,5 +31,9 @@ struct SummrApp: App {
             CommandGroup(replacing: .undoRedo) {}
             CommandGroup(replacing: .help) {}
         }
+
+        Settings {
+            SettingsView(settings: appDelegate.model.settings)
+        }
     }
 }

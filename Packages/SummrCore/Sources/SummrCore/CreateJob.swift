@@ -12,22 +12,25 @@ public enum CreateJob {
     public typealias Event = JobEvent<[InputScanner.File], Outcome>
     public typealias State = JobState<[InputScanner.File], Outcome>
 
-    public static func events(for urls: [URL], algorithm: HashAlgorithm) -> AsyncStream<Event> {
+    public static func events(
+        for urls: [URL], algorithm: HashAlgorithm, parallelism: Parallelism = .automatic
+    ) -> AsyncStream<Event> {
         Job.stream { report in
-            await run(urls, algorithm: algorithm, report: report)
+            await run(urls, algorithm: algorithm, parallelism: parallelism, report: report)
         }
     }
 
     @concurrent
     static func run(
-        _ urls: [URL], algorithm: HashAlgorithm, report: @escaping @Sendable (Event) -> Void
+        _ urls: [URL], algorithm: HashAlgorithm, parallelism: Parallelism = .automatic,
+        report: @escaping @Sendable (Event) -> Void
     ) async {
         guard let files = try? InputScanner.scan(urls) else {
             return
         }
         report(.prepared(files))
 
-        await Job.digest(files.map { ($0.url, algorithm) }, report: report) { _, result in
+        await Job.digest(files.map { ($0.url, algorithm) }, parallelism: parallelism, report: report) { _, result in
             switch result {
             case .success(let digest): .hashed(digest: digest)
             case .failure(let error): .unreadable(ReadError(error))
