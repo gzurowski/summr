@@ -72,9 +72,14 @@ public enum ChecksumFormat {
         let entries = list.entries
             .sorted { $0.path < $1.path }
             .map { entry in
-                format.line(
-                    digest: options.uppercase ? entry.digest.uppercased() : entry.digest, path: entry.path,
-                    algorithm: list.algorithm, style: options.hashListStyle)
+                let digest = options.uppercase ? entry.digest.uppercased() : entry.digest
+                return switch list.algorithm {
+                case .md5:
+                    HashListFormat.line(
+                        digest: digest, path: entry.path, algorithm: list.algorithm, style: options.hashListStyle)
+                case .crc32:
+                    SFVFormat.line(digest: digest, path: entry.path)
+                }
             }
         return (header + entries).map { $0 + "\n" }.joined()
     }
@@ -122,8 +127,4 @@ protocol LineFormat {
     func fields(of line: Substring) -> (digest: Substring, path: String)?
     /// Starts a comment line written before the entries.
     static var commentPrefix: String { get }
-    /// One line without its line break. `digest` is in the letter case to write.
-    static func line(
-        digest: String, path: String, algorithm: HashAlgorithm, style: ChecksumFormat.HashListStyle
-    ) -> String
 }

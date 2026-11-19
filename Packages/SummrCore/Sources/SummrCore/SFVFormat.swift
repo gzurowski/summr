@@ -21,10 +21,7 @@ struct SFVFormat: LineFormat {
 
     static let commentPrefix = "; "
 
-    /// SFV has a single line style.
-    static func line(
-        digest: String, path: String, algorithm _: HashAlgorithm, style _: ChecksumFormat.HashListStyle
-    ) -> String {
+    static func line(digest: String, path: String) -> String {
         "\(path) \(digest)"
     }
 }
