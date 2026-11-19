@@ -2,7 +2,7 @@ name: Summr
 
 options:
   deploymentTarget:
-    macOS: "26.0"
+    macOS: "15.0"
 
 settings:
   base:

@@ -4,9 +4,9 @@ import PackageDescription
 
 let package = Package(
     name: "SummrCore",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v15)],
     products: [
-        .library(name: "SummrCore", targets: ["SummrCore"]),
+        .library(name: "SummrCore", targets: ["SummrCore"])
     ],
     targets: [
         .target(name: "SummrCore"),
