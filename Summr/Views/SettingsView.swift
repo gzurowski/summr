@@ -21,7 +21,9 @@ struct SettingsView: View {
                     "Automatic processes \(Parallelism.solidStateFiles) files in parallel on SSDs and one at a time elsewhere: "
                         + "hard disks and network volumes read several files at once more slowly."
                 )
-                .footerStyle()
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Section("MD5 Files") {
@@ -67,14 +69,6 @@ struct SettingsView: View {
             .foregroundStyle(.secondary)
             .textSelection(.enabled)
             .accessibilityLabel("Example: \(text)")
-    }
-}
-
-extension View {
-    fileprivate func footerStyle() -> some View {
-        font(.callout)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
