@@ -47,7 +47,7 @@ struct ChecksumExportTests {
         let saveFolder = folder.url.appending(path: "photos")
         let list = ChecksumExport.list(state.hashedFiles, savedIn: saveFolder, algorithm: algorithm)
         let checksumFile = try folder.file(
-            "photos/photos.\(algorithm.fileExtension)", Array(ChecksumFormat.serialize(list).utf8))
+            "photos/photos.\(algorithm.fileExtension)", Array(ChecksumFormat.serialize(list, options: ChecksumFormat.WriteOptions()).utf8))
 
         #expect(list.entries.map(\.path).prefix(2) == ["2024/b.jpg", "a.jpg"])
         var verified = VerifyJob.State()

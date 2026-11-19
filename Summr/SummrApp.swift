@@ -20,7 +20,7 @@ struct SummrApp: App {
                 }
                 .keyboardShortcut("o")
             }
-            CommandGroup(replacing: .saveItem) {
+            CommandGroup(after: .saveItem) {
                 Button("Save .\(appDelegate.model.algorithm.fileExtension)…") {
                     Task { await appDelegate.model.save() }
                 }
@@ -30,6 +30,10 @@ struct SummrApp: App {
             // Remove the following command groups:
             CommandGroup(replacing: .undoRedo) {}
             CommandGroup(replacing: .help) {}
+        }
+
+        Settings {
+            SettingsView(settings: appDelegate.model.settings)
         }
     }
 }

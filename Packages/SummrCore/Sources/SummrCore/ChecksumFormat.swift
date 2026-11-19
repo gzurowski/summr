@@ -13,6 +13,27 @@ public enum ChecksumFormat {
         public var text: String
     }
 
+    /// The line style of MD5 files. SFV files have only one.
+    public enum HashListStyle: String, CaseIterable, Sendable {
+        /// `<hash>  <name>`, as `md5sum` writes it.
+        case gnu
+        /// `<hash> *<name>`, as `md5sum -b` and many Windows tools write it.
+        case gnuBinary
+        /// `MD5 (<name>) = <hash>`, as `md5` and `md5sum --tag` write it.
+        case bsd
+    }
+
+    /// The line style and letter case of checksum entries. Parsing reads every style regardless.
+    public struct WriteOptions: Hashable, Sendable {
+        public var hashListStyle: HashListStyle
+        public var uppercase: Bool
+
+        public init(hashListStyle: HashListStyle = .gnu, uppercase: Bool = false) {
+            self.hashListStyle = hashListStyle
+            self.uppercase = uppercase
+        }
+    }
+
     /// Parses the contents of a checksum file.
     /// `fileName` is the checksum file's own name, which a bare hash refers to.
     public static func parse(_ data: Data, algorithm: HashAlgorithm, fileName: String)
@@ -44,13 +65,23 @@ public enum ChecksumFormat {
             unreadableLines: unreadableLines)
     }
 
-    /// Writes one line per entry, sorted by path. Save the result as UTF-8.
-    public static func serialize(_ list: ChecksumList) -> String {
+    /// Writes the comment, if any, then one line per entry, sorted by path. Save the result as UTF-8.
+    public static func serialize(_ list: ChecksumList, options: WriteOptions, comment: String? = nil) -> String {
         let format = list.algorithm.lineFormat
-        return list.entries
+        let header = comment.map { [format.commentPrefix + $0] } ?? []
+        let entries = list.entries
             .sorted { $0.path < $1.path }
-            .map { format.line(for: $0) }
-            .joined()
+            .map { entry in
+                let digest = options.uppercase ? entry.digest.uppercased() : entry.digest
+                return switch list.algorithm {
+                case .md5:
+                    HashListFormat.line(
+                        digest: digest, path: entry.path, algorithm: list.algorithm, style: options.hashListStyle)
+                case .crc32:
+                    SFVFormat.line(digest: digest, path: entry.path)
+                }
+            }
+        return (header + entries).map { $0 + "\n" }.joined()
     }
 
     /// Nil unless the digest has the algorithm's length and the path names something.
@@ -94,6 +125,6 @@ protocol LineFormat {
     func isComment(_ line: Substring) -> Bool
     /// The digest and path as written, which `ChecksumFormat` then checks. Nil if the line doesn't fit.
     func fields(of line: Substring) -> (digest: Substring, path: String)?
-    /// One line, ending in a line break.
-    static func line(for entry: ChecksumList.Entry) -> String
+    /// Starts a comment line written before the entries.
+    static var commentPrefix: String { get }
 }

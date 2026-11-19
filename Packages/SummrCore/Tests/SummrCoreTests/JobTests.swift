@@ -66,7 +66,9 @@ struct CreateJobTests {
             try folder.file("files/\(number).txt", Array("\(number)".utf8))
         }
 
-        let events = await CreateJob.events(for: [folder.url.appending(path: "files")], algorithm: .md5).all()
+        let events = await CreateJob.events(
+            for: [folder.url.appending(path: "files")], algorithm: .md5, parallelism: .files(2)
+        ).all()
 
         #expect(try preparation(of: events).count == 10)
         var running: Set<Int> = []
@@ -88,7 +90,7 @@ struct CreateJobTests {
             }
         }
         #expect(finished == Set(0..<10))
-        #expect(mostRunning <= Job.maxParallelFiles)
+        #expect(mostRunning <= 2)
     }
 
     @Test func reportsNothingWhenCancelled() async throws {

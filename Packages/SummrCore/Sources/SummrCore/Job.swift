@@ -14,7 +14,6 @@ public enum JobEvent<Preparation: Sendable, Outcome: Sendable>: Sendable {
 extension JobEvent: Equatable where Preparation: Equatable, Outcome: Equatable {}
 
 enum Job {
-    static let maxParallelFiles = 4
     static let progressInterval: Duration = .milliseconds(100)
 
     /// Runs `work` in a new task that reports through the returned stream.
@@ -31,18 +30,20 @@ enum Job {
         }
     }
 
-    /// Hashes each file with its algorithm, up to `maxParallelFiles` at a time, and reports each
-    /// one's start, progress and outcome. Returns early when the current task is cancelled, without
-    /// reporting outcomes for the files it stopped.
+    /// Hashes each file with its algorithm, as many at a time as `parallelism` allows, and reports
+    /// each one's start, progress and outcome. Returns early when the current task is cancelled,
+    /// without reporting outcomes for the files it stopped.
     @concurrent
     static func digest<Preparation, Outcome>(
         _ files: [(url: URL, algorithm: HashAlgorithm)],
+        parallelism: Parallelism,
         report: @escaping @Sendable (JobEvent<Preparation, Outcome>) -> Void,
         outcome: @escaping @Sendable (_ index: Int, Result<String, any Error>) -> Outcome
     ) async {
+        let limit = parallelism.limit(for: files.map(\.url))
         await withTaskGroup(of: Void.self) { group in
             for (index, file) in files.enumerated() {
-                if index >= maxParallelFiles {
+                if index >= limit {
                     await group.next()
                 }
                 guard !Task.isCancelled else {

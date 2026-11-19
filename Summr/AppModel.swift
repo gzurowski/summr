@@ -22,7 +22,8 @@ final class AppModel {
     /// The algorithm of new checksum files, remembered across launches.
     /// Changing it hashes the files of the current create job again.
     var algorithm =
-        UserDefaults.standard.string(forKey: algorithmKey).flatMap(HashAlgorithm.init(fileExtension:)) ?? .md5
+        UserDefaults.standard.string(forKey: algorithmKey).flatMap(
+            HashAlgorithm.init(fileExtension:)) ?? .md5
     {
         didSet {
             guard algorithm != oldValue else {
@@ -35,6 +36,8 @@ final class AppModel {
             start(inputs)
         }
     }
+
+    let settings = AppSettings()
 
     /// Nil until the first input arrives.
     private(set) var job: Job?
@@ -73,7 +76,8 @@ final class AppModel {
         guard case .verify(let checksumFiles, _) = job else {
             return algorithm
         }
-        let algorithms = Set(checksumFiles.compactMap { HashAlgorithm(fileExtension: $0.pathExtension) })
+        let algorithms = Set(
+            checksumFiles.compactMap { HashAlgorithm(fileExtension: $0.pathExtension) })
         return algorithms.count == 1 ? algorithms.first : nil
     }
 
@@ -116,28 +120,34 @@ final class AppModel {
         }
         let panel = NSSavePanel()
         panel.directoryURL = ChecksumExport.defaultFolder(for: files.map(\.url))
-        panel.nameFieldStringValue = ChecksumExport.defaultFileName(for: files.map(\.url), algorithm: algorithm)
-        panel.allowedContentTypes = [UTType(filenameExtension: algorithm.fileExtension)].compactMap { $0 }
+        panel.nameFieldStringValue = ChecksumExport.defaultFileName(
+            for: files.map(\.url), algorithm: algorithm)
+        panel.allowedContentTypes = [UTType(filenameExtension: algorithm.fileExtension)].compactMap
+        { $0 }
         panel.canCreateDirectories = true
-        let response = if let window = NSApp.keyWindow {
-            await panel.beginSheetModal(for: window)
-        } else {
-            panel.runModal()
-        }
+        let response =
+            if let window = NSApp.keyWindow {
+                await panel.beginSheetModal(for: window)
+            } else {
+                panel.runModal()
+            }
         guard response == .OK, let url = panel.url else {
             return
         }
 
-        let list = ChecksumExport.list(files, savedIn: url.deletingLastPathComponent(), algorithm: algorithm)
+        let list = ChecksumExport.list(
+            files, savedIn: url.deletingLastPathComponent(), algorithm: algorithm)
+        let text = ChecksumFormat.serialize(
+            list, options: settings.writeOptions(for: algorithm), comment: settings.comment(for: algorithm))
         do {
-            try Data(ChecksumFormat.serialize(list).utf8).write(to: url, options: .atomic)
+            try Data(text.utf8).write(to: url, options: .atomic)
         } catch {
             NSAlert(error: error).runModal()
         }
     }
 
-    /// The selected hashed files as checksum lines, with paths relative to the folder that contains
-    /// them all. Nil if none of the selected files is hashed.
+    /// The selected hashed files as checksum lines in the line style and letter case of saved files,
+    /// with paths relative to the folder that contains them all. Nil if none of the selected files is hashed.
     var selectedChecksumLines: String? {
         guard case .create(_, let state) = job else {
             return nil
@@ -148,7 +158,8 @@ final class AppModel {
         }
         let folder = ChecksumExport.defaultFolder(for: files.map(\.url))
         let list = ChecksumExport.list(files, savedIn: folder, algorithm: algorithm)
-        return String(ChecksumFormat.serialize(list).dropLast())
+        let options = settings.writeOptions(for: algorithm)
+        return String(ChecksumFormat.serialize(list, options: options).dropLast())
     }
 
     func stop() {
@@ -170,14 +181,17 @@ final class AppModel {
 
         if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())
-            let events = VerifyJob.events(for: urls)
+            let events = VerifyJob.events(for: urls, parallelism: settings.parallelism)
             task = Task {
-                await run(events, generation: generation) { self.job = .verify(checksumFiles: urls, $0) }
+                await run(events, generation: generation) {
+                    self.job = .verify(checksumFiles: urls, $0)
+                }
             }
             return
         }
         job = .create(inputs: urls, CreateJob.State())
-        let events = CreateJob.events(for: urls, algorithm: algorithm)
+        let events = CreateJob.events(
+            for: urls, algorithm: algorithm, parallelism: settings.parallelism)
         task = Task {
             await run(events, generation: generation) { self.job = .create(inputs: urls, $0) }
         }

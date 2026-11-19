@@ -19,7 +19,9 @@ struct SFVFormat: LineFormat {
         return (match.hash, String(match.name))
     }
 
-    static func line(for entry: ChecksumList.Entry) -> String {
-        "\(entry.path) \(entry.digest.uppercased())\n"
+    static let commentPrefix = "; "
+
+    static func line(digest: String, path: String) -> String {
+        "\(path) \(digest)"
     }
 }

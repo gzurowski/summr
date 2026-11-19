@@ -1,4 +1,4 @@
-/// Reads the line styles of `md5sum`, `md5` and OpenSSL, and writes the `md5sum` style.
+/// Reads the line styles of `md5sum`, `md5` and OpenSSL, and writes those of `md5sum` and `md5`.
 struct HashListFormat: LineFormat {
     let algorithm: HashAlgorithm
     let fileName: String
@@ -32,13 +32,22 @@ struct HashListFormat: LineFormat {
         return (fields.hash, path)
     }
 
-    static func line(for entry: ChecksumList.Entry) -> String {
+    static let commentPrefix = "# "
+
+    static func line(
+        digest: String, path: String, algorithm: HashAlgorithm, style: ChecksumFormat.HashListStyle
+    ) -> String {
         // Only line breaks are escaped: macOS md5sum -c rejects escaped lines, and both
         // md5sum variants read an unescaped backslash literally.
-        if entry.path.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) {
-            return "\\\(entry.digest)  \(escape(entry.path))\n"
-        }
-        return "\(entry.digest)  \(entry.path)\n"
+        let isEscaped = path.unicodeScalars.contains { $0 == "\n" || $0 == "\r" }
+        let name = isEscaped ? escape(path) : path
+        let line =
+            switch style {
+            case .gnu: "\(digest)  \(name)"
+            case .gnuBinary: "\(digest) *\(name)"
+            case .bsd: "\(algorithm.bsdTag) (\(name)) = \(digest)"
+            }
+        return isEscaped ? "\\" + line : line
     }
 
     private func hashAndName(of line: Substring) -> (hash: Substring, name: Substring)? {
