@@ -13,9 +13,9 @@ public enum ChecksumFormat {
         public var text: String
     }
 
-    /// The line style of MD5 files. SFV files have only one.
+    /// The line style of MD5 and SHA files. SFV files have only one.
     public enum HashListStyle: String, CaseIterable, Sendable {
-        /// `<hash>  <name>`, as `md5sum` writes it.
+        /// `<hash>  <name>`, as `md5sum` and `sha256sum` write it.
         case gnu
         /// `<hash> *<name>`, as `md5sum -b` and many Windows tools write it.
         case gnuBinary
@@ -74,7 +74,7 @@ public enum ChecksumFormat {
             .map { entry in
                 let digest = options.uppercase ? entry.digest.uppercased() : entry.digest
                 return switch list.algorithm {
-                case .md5:
+                case .md5, .sha1, .sha256, .sha512:
                     HashListFormat.line(
                         digest: digest, path: entry.path, algorithm: list.algorithm, style: options.hashListStyle)
                 case .crc32:
