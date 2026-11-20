@@ -43,6 +43,21 @@ targets:
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [sfv]
+          - UTTypeIdentifier: net.zurowski.summr.sha1
+            UTTypeDescription: SHA1 checksum file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [sha1]
+          - UTTypeIdentifier: net.zurowski.summr.sha256
+            UTTypeDescription: SHA256 checksum file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [sha256]
+          - UTTypeIdentifier: net.zurowski.summr.sha512
+            UTTypeDescription: SHA512 checksum file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [sha512]
         # macOS asks once before reading files in these locations:
         NSDesktopFolderUsageDescription: &access Summr reads the files you give it, and the files listed in checksum files, to hash them.
         NSDocumentsFolderUsageDescription: *access
@@ -57,6 +72,9 @@ targets:
             LSItemContentTypes:
               - net.zurowski.summr.md5
               - net.zurowski.summr.sfv
+              - net.zurowski.summr.sha1
+              - net.zurowski.summr.sha256
+              - net.zurowski.summr.sha512
           # Accept any file or folder on the Dock icon
           - CFBundleTypeName: File or folder
             CFBundleTypeRole: Viewer
@@ -72,6 +90,9 @@ targets:
             NSSendFileTypes:
               - net.zurowski.summr.md5
               - net.zurowski.summr.sfv
+              - net.zurowski.summr.sha1
+              - net.zurowski.summr.sha256
+              - net.zurowski.summr.sha512
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.zurowski.summr
