@@ -26,7 +26,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Section("MD5 Files") {
+            Section("MD5 and SHA Files") {
                 Picker("Line style", selection: $settings.hashListStyle) {
                     ForEach(ChecksumFormat.HashListStyle.allCases, id: \.self) { style in
                         Text(style.name).tag(style)
@@ -79,9 +79,9 @@ extension ChecksumFormat.HashListStyle {
     /// As shown in Settings.
     var name: String {
         switch self {
-        case .gnu: "md5sum"
-        case .gnuBinary: "md5sum, binary mode"
-        case .bsd: "md5, BSD style"
+        case .gnu: "md5sum, sha256sum"
+        case .gnuBinary: "md5sum, sha256sum, binary mode"
+        case .bsd: "md5, sha256, BSD style"
         }
     }
 }

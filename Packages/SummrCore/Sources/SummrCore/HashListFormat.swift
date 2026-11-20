@@ -1,12 +1,14 @@
-/// Reads the line styles of `md5sum`, `md5` and OpenSSL, and writes those of `md5sum` and `md5`.
+/// Reads the line styles of `md5sum`, `md5`, OpenSSL and their SHA counterparts such as `sha256sum`
+/// and `shasum`, and writes those of `md5sum` and `md5`.
 struct HashListFormat: LineFormat {
     let algorithm: HashAlgorithm
     let fileName: String
 
     // md5sum: "<hash>  <name>", or "<hash> *<name>" in binary mode. md5 -r: "<hash> <name>".
     let gnuLine = /(?<hash>[0-9A-Fa-f]+) [ *]?(?<name>.+)/
-    // md5 and md5sum --tag: "MD5 (<name>) = <hash>". OpenSSL: "MD5(<name>)= <hash>".
-    let bsdLine = /(?<tag>\w+) ?\((?<name>.+)\) ?= ?(?<hash>[0-9A-Fa-f]+)[ \t]*/
+    // md5 and md5sum --tag: "MD5 (<name>) = <hash>". OpenSSL: "MD5(<name>)= <hash>", and
+    // OpenSSL 3 "SHA2-256(<name>)= <hash>".
+    let bsdLine = /(?<tag>[\w-]+) ?\((?<name>.+)\) ?= ?(?<hash>[0-9A-Fa-f]+)[ \t]*/
     // md5 -q: "<hash>" alone.
     let bareLine = /(?<hash>[0-9A-Fa-f]+)[ \t]*/
 
@@ -51,7 +53,10 @@ struct HashListFormat: LineFormat {
     }
 
     private func hashAndName(of line: Substring) -> (hash: Substring, name: Substring)? {
-        if let match = line.wholeMatch(of: bsdLine), match.tag.uppercased() == algorithm.bsdTag {
+        // OpenSSL 3 tags SHA-2 lines "SHA2-256" where the other tools write "SHA256".
+        if let match = line.wholeMatch(of: bsdLine),
+            match.tag.uppercased().replacing("SHA2-", with: "SHA") == algorithm.bsdTag
+        {
             return (match.hash, match.name)
         }
         if let match = line.wholeMatch(of: gnuLine) {
