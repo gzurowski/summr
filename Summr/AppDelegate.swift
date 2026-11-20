@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let checksumFiles = urls.filter { HashAlgorithm(fileExtension: $0.pathExtension) != nil }
         guard !checksumFiles.isEmpty else {
-            error.pointee = "Choose .md5 or .sfv files to verify."
+            error.pointee = "Choose checksum files to verify, such as .md5, .sha256 or .sfv files."
             return
         }
 
