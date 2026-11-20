@@ -2,14 +2,28 @@ import AppKit
 import SummrCore
 import SwiftUI
 
-/// One file of a job: a status symbol, its name, and its progress, digest or problem.
-struct JobRow: View {
+/// One file of a job: a status, its name, and its progress, digest or problem.
+struct JobRow: Identifiable {
     enum Status {
         case waiting
         case running(fraction: Double)
         case matched, hashed, mismatch, missing, unreadable
+
+        /// Sorts problems first, then finished files, then those still to come.
+        var rank: Int {
+            switch self {
+            case .mismatch: 0
+            case .missing: 1
+            case .unreadable: 2
+            case .matched, .hashed: 3
+            case .running: 4
+            case .waiting: 5
+            }
+        }
     }
 
+    /// The file's index in the job.
+    let id: Int
     let name: String
     let url: URL
     let status: Status
@@ -19,40 +33,13 @@ struct JobRow: View {
     /// Shows a copy button for this text, the digest of a hashed file.
     var copyableText: String?
 
-    /// Swaps the copy button's symbol for a checkmark briefly after copying.
-    @State private var didCopy = false
+    var statusRank: Int { status.rank }
 
-    var body: some View {
-        HStack(spacing: 8) {
-            symbol
-                .frame(width: 16)
-            Text(name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
-                .help(url.path(percentEncoded: false))
-            Spacer(minLength: 12)
-            trailing
-        }
-        // One element per row, so VoiceOver reads the name and status together.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(statusDescription)
-        .accessibilityActions {
-            if exists {
-                Button("Show in Finder") { Self.showInFinder([url]) }
-            }
-            if copyableText != nil {
-                Button("Copy Hash", action: copy)
-            }
-        }
-    }
-
-    private var exists: Bool {
+    fileprivate var exists: Bool {
         if case .missing = status { false } else { true }
     }
 
-    private var statusDescription: String {
+    fileprivate var statusDescription: String {
         switch status {
         case .waiting: "Waiting"
         case .running(let fraction): "Hashing, \(fraction.formatted(.progressPercent))"
@@ -63,50 +50,84 @@ struct JobRow: View {
         case .unreadable: ["Unreadable", detail].compactMap { $0 }.joined(separator: ", ")
         }
     }
+}
 
-    private func copy() {
-        guard let copyableText else {
-            return
+extension JobRow {
+    struct NameCell: View {
+        let row: JobRow
+
+        var body: some View {
+            HStack(spacing: 8) {
+                symbol
+                    .frame(width: 16)
+                Text(row.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(row.url.path(percentEncoded: false))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.name)
+            .accessibilityValue(row.statusDescription)
+            .accessibilityActions {
+                if row.exists {
+                    Button("Show in Finder") { JobRow.showInFinder([row.url]) }
+                }
+                if let hash = row.copyableText {
+                    Button("Copy Hash") { JobRow.copyHash(hash) }
+                }
+            }
         }
-        Self.copyToPasteboard(copyableText)
-        didCopy = true
-        // The row hides its children from VoiceOver, so the symbol swap goes unnoticed there.
-        AccessibilityNotification.Announcement("Hash copied").post()
+
+        @ViewBuilder
+        private var symbol: some View {
+            switch row.status {
+            case .waiting:
+                Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+            case .running:
+                ProgressView().controlSize(.mini)
+            case .matched, .hashed:
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .mismatch:
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            case .missing:
+                Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
+            case .unreadable:
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+        }
     }
 
-    @ViewBuilder
-    private var symbol: some View {
-        switch status {
-        case .waiting:
-            Image(systemName: "circle.dotted").foregroundStyle(.secondary)
-        case .running:
-            ProgressView().controlSize(.mini)
-        case .matched, .hashed:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        case .mismatch:
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-        case .missing:
-            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
-        case .unreadable:
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        }
-    }
+    /// The result column: the progress, digest or problem.
+    struct ResultCell: View {
+        let row: JobRow
 
-    @ViewBuilder
-    private var trailing: some View {
-        if case .running(let fraction) = status {
-            ProgressView(value: fraction)
-                .frame(width: 80)
-        } else if let detail {
-            Text(detail)
-                .font(isMonospaced ? .body.monospaced() : .body)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
+        /// Swaps the copy button's symbol for a checkmark briefly after copying.
+        @State private var didCopy = false
+
+        var body: some View {
+            HStack(spacing: 8) {
+                if case .running(let fraction) = row.status {
+                    ProgressView(value: fraction)
+                        .frame(width: 80)
+                } else if let detail = row.detail {
+                    Text(detail)
+                        .font(row.isMonospaced ? .body.monospaced() : .body)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
+                if let hash = row.copyableText {
+                    copyButton(hash)
+                }
+            }
         }
-        if copyableText != nil {
-            Button(action: copy) {
+
+        private func copyButton(_ hash: String) -> some View {
+            Button {
+                JobRow.copyHash(hash)
+                didCopy = true
+            } label: {
                 // Sized by the copy symbol, so the shorter checkmark doesn't shrink the row.
                 Image(systemName: "doc.on.doc")
                     .hidden()
@@ -117,6 +138,7 @@ struct JobRow: View {
             }
             .buttonStyle(.borderless)
             .help("Copy Hash")
+            .accessibilityLabel("Copy Hash")
             .task(id: didCopy) {
                 guard didCopy else {
                     return
@@ -146,6 +168,12 @@ extension JobRow {
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
+    private static func copyHash(_ hash: String) {
+        copyToPasteboard(hash)
+        // VoiceOver doesn't notice the copy button's symbol swap.
+        AccessibilityNotification.Announcement("Hash copied").post()
+    }
+
     private static func copyToPasteboard(_ string: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(string, forType: .string)
@@ -160,7 +188,8 @@ extension JobRow {
     }
 
     /// `isRunning` is false once the job has stopped, so files it was hashing show as waiting.
-    init(item: VerifyJob.Item, status: VerifyJob.State.Status, isRunning: Bool) {
+    init(index: Int, item: VerifyJob.Item, status: VerifyJob.State.Status, isRunning: Bool) {
+        id = index
         name = item.path
         url = item.url
         switch status {
@@ -172,17 +201,18 @@ extension JobRow {
             self.status = .matched
         case .finished(.mismatch):
             self.status = .mismatch
-            detail = "mismatch"
+            detail = "Mismatch"
         case .finished(.missing):
             self.status = .missing
-            detail = "missing"
+            detail = "Missing"
         case .finished(.unreadable(let error)):
             self.status = .unreadable
             detail = error.reason
         }
     }
 
-    init(file: InputScanner.File, status: CreateJob.State.Status, isRunning: Bool) {
+    init(index: Int, file: InputScanner.File, status: CreateJob.State.Status, isRunning: Bool) {
+        id = index
         name = file.url.lastPathComponent
         url = file.url
         switch status {
