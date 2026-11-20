@@ -44,6 +44,9 @@ extension HashAlgorithm {
     var name: String {
         switch self {
         case .md5: "MD5"
+        case .sha1: "SHA-1"
+        case .sha256: "SHA-256"
+        case .sha512: "SHA-512"
         case .crc32: "SFV"
         }
     }
