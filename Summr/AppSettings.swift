@@ -12,7 +12,9 @@ final class AppSettings {
     private static let sfvUppercaseKey = "sfvUppercase"
     private static let sfvCommentKey = "sfvComment"
 
-    var parallelism = Parallelism(filesAtOnce: UserDefaults.standard.integer(forKey: filesAtOnceKey)) {
+    var parallelism = Parallelism(
+        filesAtOnce: UserDefaults.standard.integer(forKey: filesAtOnceKey))
+    {
         didSet { UserDefaults.standard.set(parallelism.filesAtOnce, forKey: Self.filesAtOnceKey) }
     }
 
@@ -37,10 +39,10 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(sfvComment, forKey: Self.sfvCommentKey) }
     }
 
-    /// How to write a checksum file of `algorithm`.
+    /// How to write a checksum file of the given `algorithm`.
     func writeOptions(for algorithm: HashAlgorithm) -> ChecksumFormat.WriteOptions {
         switch algorithm {
-        case .md5:
+        case .md5, .sha1, .sha256, .sha512:
             ChecksumFormat.WriteOptions(hashListStyle: hashListStyle, uppercase: hashListUppercase)
         case .crc32:
             ChecksumFormat.WriteOptions(uppercase: sfvUppercase)
