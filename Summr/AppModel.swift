@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SummrCore
+import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
@@ -125,6 +126,9 @@ final class AppModel {
         panel.allowedContentTypes = [UTType(filenameExtension: algorithm.fileExtension)].compactMap
         { $0 }
         panel.canCreateDirectories = true
+        let saveOptions = NSHostingView(rootView: SaveOptionsView(settings: settings))
+        saveOptions.frame.size = saveOptions.fittingSize
+        panel.accessoryView = saveOptions
         let response =
             if let window = NSApp.keyWindow {
                 await panel.beginSheetModal(for: window)
@@ -137,8 +141,10 @@ final class AppModel {
 
         let list = ChecksumExport.list(
             files, savedIn: url.deletingLastPathComponent(), algorithm: algorithm)
+        var options = settings.writeOptions(for: algorithm)
+        options.platform = settings.savePlatform
         let text = ChecksumFormat.serialize(
-            list, options: settings.writeOptions(for: algorithm), comment: settings.comment(for: algorithm))
+            list, options: options, comment: settings.comment(for: algorithm))
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
         } catch {
