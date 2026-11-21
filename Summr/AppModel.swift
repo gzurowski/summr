@@ -53,7 +53,7 @@ final class AppModel {
 
     private var task: Task<Void, Never>?
     /// Identifies the current job, so a replaced job's task can't publish over its successor
-    /// and its list starts afresh.
+    /// and its table starts afresh.
     private(set) var generation = 0
 
     var title: String {
