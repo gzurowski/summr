@@ -1,7 +1,7 @@
 # Summr
 
 Summr is a native macOS app for verifying and creating checksum files.
-It currently supports MD5, SHA-1, SHA-256, SHA-512 and SFV.
+It currently supports [MD5](https://en.wikipedia.org/wiki/MD5), [SHA-1](https://en.wikipedia.org/wiki/SHA-1), [SHA-2](https://en.wikipedia.org/wiki/SHA-2) with 256/512 bits and [SFV](https://en.wikipedia.org/wiki/Simple_file_verification).
 
 ## Features
 
