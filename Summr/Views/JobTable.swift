@@ -33,32 +33,35 @@ struct JobTable: View {
         guard let comparator = sortOrder.first else {
             return rows
         }
-        let ascending =
+        // Negates the rank rather than reversing the result, which would reverse the ties as well.
+        let sign = comparator.order == .forward ? 1 : -1
+        let indices =
             if comparator.keyPath == \JobRow.name {
-                nameOrder.indices(of: rows)
+                nameOrder.indices(of: rows, in: comparator.order)
             } else {
-                rows.indices.sorted { (rows[$0].statusRank, $0) < (rows[$1].statusRank, $1) }
+                rows.indices.sorted { (sign * rows[$0].statusRank, $0) < (sign * rows[$1].statusRank, $1) }
             }
-        let indices = comparator.order == .forward ? ascending : ascending.reversed()
         return indices.map { rows[$0] }
     }
 }
 
-/// The row indices in name order, worked out once per job: comparing names as Finder does is slow,
-/// and they don't change while the job runs. Each job gets a new table, and its rows only ever go
-/// from none to all.
+/// The row indices in name order, worked out once per job and direction: comparing names as Finder
+/// does is slow, and they don't change while the job runs. Each job gets a new table, and its rows
+/// only ever go from none to all.
 @MainActor
 private final class NameOrder {
-    private var indices: [Int] = []
+    private var indices: [SortOrder: [Int]] = [:]
 
-    func indices(of rows: [JobRow]) -> [Int] {
-        guard indices.count != rows.count else {
-            return indices
+    func indices(of rows: [JobRow], in order: SortOrder) -> [Int] {
+        if let cached = indices[order], cached.count == rows.count {
+            return cached
         }
-        indices = rows.indices.sorted { a, b in
-            let order = rows[a].name.localizedStandardCompare(rows[b].name)
-            return order == .orderedSame ? a < b : order == .orderedAscending
+        let first: ComparisonResult = order == .forward ? .orderedAscending : .orderedDescending
+        let sorted = rows.indices.sorted { a, b in
+            let result = rows[a].name.localizedStandardCompare(rows[b].name)
+            return result == .orderedSame ? a < b : result == first
         }
-        return indices
+        indices[order] = sorted
+        return sorted
     }
 }
