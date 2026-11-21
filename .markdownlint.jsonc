@@ -1,0 +1,13 @@
+{
+  // Docs keep each sentence or bullet on one line
+  "MD013": false,
+  // Allow inline HTML for the centered logo at the top of the README
+  "MD033": {
+    "allowed_elements": [
+      "p",
+      "img"
+    ]
+  },
+  // Disable the rule that requires a top-level heading
+  "MD041": false
+}
