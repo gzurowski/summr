@@ -17,3 +17,7 @@ It currently supports [MD5](https://en.wikipedia.org/wiki/MD5), [SHA-1](https://
 - Reads the files created with `md5sum`, `sha256sum`, `shasum`, `md5`, OpenSSL and common Windows tools.
 - Hashes several files in parallel (when running on SSD).
 - No ads and no data collection.
+
+## License
+
+Summr is licensed under the [MIT License](LICENSE).
