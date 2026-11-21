@@ -21,6 +21,7 @@ struct JobTable: View {
             }
         }
         .alternatingRowBackgrounds()
+        .scrollIndicatorsFlash(trigger: rows.isEmpty)
         .contextMenu(forSelectionType: Int.self) { ids in
             JobRow.menu(for: ids.sorted().map { rows[$0] })
         }
