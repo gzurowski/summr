@@ -31,8 +31,8 @@ struct ChecksumExportTests {
         #expect(list.entries.map(\.path) == ["a.jpg", "2024/b.jpg", "/backup/c.jpg"])
     }
 
-    @Test(arguments: HashAlgorithm.allCases)
-    func savedFileVerifiesAgainstTheHashedFiles(_ algorithm: HashAlgorithm) async throws {
+    @Test(arguments: HashAlgorithm.allCases, ChecksumFormat.Platform.allCases)
+    func savedFileVerifiesAgainstTheHashedFiles(_ algorithm: HashAlgorithm, platform: ChecksumFormat.Platform) async throws {
         let folder = try TemporaryDirectory()
         try folder.file("photos/a.jpg", Array("a".utf8))
         try folder.file("photos/2024/b.jpg", Array("b".utf8))
@@ -46,8 +46,9 @@ struct ChecksumExportTests {
         // Under the `/var` link, while the folder enumerator reported paths under `/private/var`.
         let saveFolder = folder.url.appending(path: "photos")
         let list = ChecksumExport.list(state.hashedFiles, savedIn: saveFolder, algorithm: algorithm)
+        let options = ChecksumFormat.WriteOptions(platform: platform)
         let checksumFile = try folder.file(
-            "photos/photos.\(algorithm.fileExtension)", Array(ChecksumFormat.serialize(list, options: ChecksumFormat.WriteOptions()).utf8))
+            "photos/photos.\(algorithm.fileExtension)", Array(ChecksumFormat.serialize(list, options: options).utf8))
 
         #expect(list.entries.map(\.path).prefix(2) == ["2024/b.jpg", "a.jpg"])
         var verified = VerifyJob.State()

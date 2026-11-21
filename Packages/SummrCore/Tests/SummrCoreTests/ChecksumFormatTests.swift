@@ -235,6 +235,18 @@ struct ChecksumFormatSerializeTests {
                 """)
     }
 
+    @Test func writesForWindowsKeepingAbsolutePaths() {
+        let list = ChecksumList(
+            algorithm: .md5,
+            entries: [hello, ChecksumList.Entry(digest: empty.digest, path: "/absolute/path.txt")])
+        let options = ChecksumFormat.WriteOptions(platform: .windows)
+        #expect(
+            ChecksumFormat.serialize(list, options: options, comment: "Summr")
+                == "# Summr\r\n"
+                + "d41d8cd98f00b204e9800998ecf8427e  /absolute/path.txt\r\n"
+                + #"8658cffc88d1b27072412553e706d4e5  files\hello.txt"# + "\r\n")
+    }
+
     @Test(arguments: [
         (
             ChecksumFormat.HashListStyle.gnu,

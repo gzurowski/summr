@@ -23,14 +23,26 @@ public enum ChecksumFormat {
         case bsd
     }
 
+    /// The line breaks and path separators for the target platform.
+    public enum Platform: String, CaseIterable, Sendable {
+        /// Unix line breaks (LF) and `/` separators.
+        case unix
+        /// Windows line breaks (CRLF) and `\` separators.
+        case windows
+    }
+
     /// The line style and letter case of checksum entries. Parsing reads every style regardless.
     public struct WriteOptions: Hashable, Sendable {
         public var hashListStyle: HashListStyle
         public var uppercase: Bool
+        public var platform: Platform
 
-        public init(hashListStyle: HashListStyle = .gnu, uppercase: Bool = false) {
+        public init(
+            hashListStyle: HashListStyle = .gnu, uppercase: Bool = false, platform: Platform = .unix
+        ) {
             self.hashListStyle = hashListStyle
             self.uppercase = uppercase
+            self.platform = platform
         }
     }
 
@@ -66,22 +78,37 @@ public enum ChecksumFormat {
     }
 
     /// Writes the comment, if any, then one line per entry, sorted by path. Save the result as UTF-8.
-    public static func serialize(_ list: ChecksumList, options: WriteOptions, comment: String? = nil) -> String {
+    public static func serialize(
+        _ list: ChecksumList, options: WriteOptions, comment: String? = nil
+    ) -> String {
         let format = list.algorithm.lineFormat
         let header = comment.map { [format.commentPrefix + $0] } ?? []
         let entries = list.entries
             .sorted { $0.path < $1.path }
             .map { entry in
                 let digest = options.uppercase ? entry.digest.uppercased() : entry.digest
+                let path = options.platform == .windows ? windowsPath(entry.path) : entry.path
                 return switch list.algorithm {
                 case .md5, .sha1, .sha256, .sha512:
                     HashListFormat.line(
-                        digest: digest, path: entry.path, algorithm: list.algorithm, style: options.hashListStyle)
+                        digest: digest, path: path, algorithm: list.algorithm,
+                        style: options.hashListStyle)
                 case .crc32:
-                    SFVFormat.line(digest: digest, path: entry.path)
+                    SFVFormat.line(digest: digest, path: path)
                 }
             }
-        return (header + entries).map { $0 + "\n" }.joined()
+        let lineBreak = options.platform == .windows ? "\r\n" : "\n"
+        return (header + entries).map { $0 + lineBreak }.joined()
+    }
+
+    /// Converts a relative path to use Windows-style separators.
+    /// If the path starts with `/`, it means the path is an absolute
+    /// on the current system and should not be modified.
+    private static func windowsPath(_ path: String) -> String {
+        guard !path.hasPrefix("/") else {
+            return path
+        }
+        return path.replacing("/", with: #"\"#)
     }
 
     /// Nil unless the digest has the algorithm's length and the path names something.
