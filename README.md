@@ -1,3 +1,7 @@
+<p align="center">
+    <img src="Summr/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="128" alt="Summr">
+</p>
+
 # Summr
 
 Summr is a native macOS app for verifying and creating checksum files.
