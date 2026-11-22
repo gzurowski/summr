@@ -33,6 +33,8 @@ struct InputScannerTests {
         try folder.file("photos/photos.md5")
         try folder.file("photos/OLD.MD5")
         try folder.file("photos/photos.sfv")
+        try folder.file("photos/SHA256SUMS")
+        try folder.file("photos/sha512sums.txt")
         try folder.symbolicLink("photos/link.jpg", to: "a.jpg")
         try folder.symbolicLink("photos/linked folder", to: "..")
         #expect(mkfifo(folder.url.appending(path: "photos/pipe").path, 0o644) == 0)
