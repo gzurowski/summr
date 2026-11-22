@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pasteboard.readObjects(
                 forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
 
-        let checksumFiles = urls.filter { HashAlgorithm(fileExtension: $0.pathExtension) != nil }
+        let checksumFiles = urls.filter { HashAlgorithm(checksumFile: $0) != nil }
         guard !checksumFiles.isEmpty else {
             error.pointee = "Choose checksum files to verify, such as .md5, .sha256 or .sfv files."
             return

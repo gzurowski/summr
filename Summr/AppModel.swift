@@ -78,7 +78,7 @@ final class AppModel {
             return algorithm
         }
         let algorithms = Set(
-            checksumFiles.compactMap { HashAlgorithm(fileExtension: $0.pathExtension) })
+            checksumFiles.compactMap { HashAlgorithm(checksumFile: $0) })
         return algorithms.count == 1 ? algorithms.first : nil
     }
 
@@ -185,7 +185,7 @@ final class AppModel {
         remainingTime = nil
         selectedRows = []
 
-        if urls.allSatisfy({ HashAlgorithm(fileExtension: $0.pathExtension) != nil }) {
+        if urls.allSatisfy({ HashAlgorithm(checksumFile: $0) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())
             let events = VerifyJob.events(for: urls, parallelism: settings.parallelism)
             task = Task {
