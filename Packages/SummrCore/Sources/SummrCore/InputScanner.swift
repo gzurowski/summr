@@ -71,7 +71,7 @@ public enum InputScanner {
                 continue
             }
             guard values.isRegularFile == true,
-                HashAlgorithm(fileExtension: url.pathExtension) == nil
+                HashAlgorithm(checksumFile: url) == nil
             else {
                 continue
             }

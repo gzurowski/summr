@@ -140,11 +140,13 @@ struct VerifyJobTests {
         try folder.file("fox.txt", fox)
         let md5 = try folder.file("fox.md5", Array("\(foxDigest)  fox.txt\n".utf8))
         let sfv = try folder.file("fox.sfv", Array("fox.txt 414FA339\n".utf8))
+        let sums = try folder.file(
+            "SHA256SUMS", Array("d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592  fox.txt\n".utf8))
 
-        let events = await VerifyJob.events(for: [md5, sfv]).all()
+        let events = await VerifyJob.events(for: [md5, sfv, sums]).all()
 
-        #expect(try preparation(of: events).items.map(\.algorithm) == [.md5, .crc32])
-        #expect(outcomes(of: events) == [.match, .match])
+        #expect(try preparation(of: events).items.map(\.algorithm) == [.md5, .crc32, .sha256])
+        #expect(outcomes(of: events) == [.match, .match, .match])
     }
 
     @Test func resolvesPathsAgainstEachChecksumFilesFolder() async throws {

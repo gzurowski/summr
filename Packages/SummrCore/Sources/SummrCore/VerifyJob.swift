@@ -18,7 +18,7 @@ public enum VerifyJob {
         public var size: Int
         /// Lower-case hex.
         public var expectedDigest: String
-        /// From the checksum file's extension.
+        /// From the checksum file's name.
         public var algorithm: HashAlgorithm
     }
 
@@ -48,7 +48,7 @@ public enum VerifyJob {
         public var failed: Int { mismatched + missing + unreadable }
     }
 
-    /// Each checksum file's extension names its algorithm, see `HashAlgorithm(fileExtension:)`.
+    /// Each checksum file's name gives its algorithm, see `HashAlgorithm(checksumFile:)`.
     public static func events(for checksumFiles: [URL], parallelism: Parallelism = .automatic)
         -> AsyncStream<Event>
     {
@@ -80,7 +80,7 @@ public enum VerifyJob {
         var items: [Item] = []
         var files: [ChecksumFile] = []
         for checksumFile in checksumFiles {
-            guard let algorithm = HashAlgorithm(fileExtension: checksumFile.pathExtension) else {
+            guard let algorithm = HashAlgorithm(checksumFile: checksumFile) else {
                 // Not a checksum file: "Inappropriate file type or format".
                 files.append(ChecksumFile(url: checksumFile, unreadableLines: [], failure: ReadError(.EFTYPE)))
                 continue
