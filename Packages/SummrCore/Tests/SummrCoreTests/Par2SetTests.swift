@@ -119,7 +119,7 @@ struct Par2SetTests {
         #expect(set.files.map(\.name) == ["fox.txt", "docs/digits.txt"])
         #expect(set.files.map(\.length) == [43, 10])
         #expect(set.files[0].md5.description == foxDigest)
-        #expect(set.files.map(\.slices.count) == [6, 2])
+        #expect(set.files.map(\.slices?.count) == [6, 2])
         #expect(set.files.map(\.isRecoverable) == [true, true])
         #expect(set.recoverySlices.isEmpty)
     }
@@ -143,10 +143,20 @@ struct Par2SetTests {
 
     @Test func readsFilesTheSetOnlyVerifies() throws {
         let writer = Par2Writer(writer.files, recoverableCount: 1)
+        // Same file names, so same set, but its checksums of digits.txt list too many slices.
+        let longer = Par2Writer([writer.files[0], (writer.files[1].name, fox)], recoverableCount: 1)
+        let first = writer.description(0) + writer.checksums(0)
 
-        let set = try set(from: writer.index)
+        let complete = try set(from: writer.index)
+        let withoutChecksums = try set(from: writer.main + first + writer.description(1))
 
-        #expect(set.files.map(\.isRecoverable) == [true, false])
+        #expect(complete.files.map(\.isRecoverable) == [true, false])
+        #expect(complete.files.map(\.slices?.count) == [6, 2])
+        #expect(withoutChecksums.files.map(\.slices?.count) == [6, nil])
+        // Checksums the set does list must still fit the file.
+        #expect(throws: Par2Error.missingFileDetails(count: 1)) {
+            try set(from: writer.main + first + writer.description(1) + longer.checksums(1))
+        }
     }
 
     @Test func readsEmptyFileWithoutSliceChecksums() throws {

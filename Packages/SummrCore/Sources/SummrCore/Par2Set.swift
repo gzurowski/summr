@@ -40,7 +40,8 @@ public struct Par2Set: Hashable, Sendable {
         public var length: Int
         public var md5: Hash
         /// One per slice, in file order. The last slice is padded with zeros to the slice size.
-        public var slices: [SliceChecksum]
+        /// Nil for a file the set only verifies, if the set doesn't list them.
+        public var slices: [SliceChecksum]?
         /// False for a file the set only verifies. par2cmdline doesn't create such sets.
         public var isRecoverable: Bool
     }
@@ -127,7 +128,8 @@ extension Par2Set {
                 description.length / sliceSize + (description.length % sliceSize == 0 ? 0 : 1)
             // An empty file has no slices to list.
             let slices = checksums[fileID] ?? (sliceCount == 0 ? [] : nil)
-            guard let slices, slices.count == sliceCount else {
+            // Only repair needs to know which slices are damaged, so files it can't recover may go without.
+            guard slices?.count == sliceCount || (slices == nil && !isRecoverable) else {
                 continue
             }
             files.append(
