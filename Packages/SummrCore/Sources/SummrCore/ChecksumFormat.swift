@@ -132,7 +132,7 @@ public enum ChecksumFormat {
 
     /// Strips a UTF-8 byte-order mark. Text that is not valid UTF-8 most likely comes from a
     /// Windows tool and is read as Windows-1252.
-    private static func decode(_ data: Data) -> String {
+    static func decode(_ data: Data) -> String {
         let bytes = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
         if let text = String(validating: bytes, as: UTF8.self) {
             return text
