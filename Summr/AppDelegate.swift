@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.servicesProvider = self
+        NSApp.appearance = model.settings.appearance.nsAppearance
     }
 
     // Unlike SwiftUI's onOpenURL, this gets all files of one open action in a single call.

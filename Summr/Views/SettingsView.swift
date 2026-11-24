@@ -8,6 +8,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Appearance", selection: $settings.appearance) {
+                    Text("System").tag(AppSettings.Appearance.system)
+                    Divider()
+                    Text("Light").tag(AppSettings.Appearance.light)
+                    Text("Dark").tag(AppSettings.Appearance.dark)
+                }
+            }
+
+            Section {
                 Picker("Parallel processing", selection: $settings.parallelism) {
                     Text("Automatic").tag(Parallelism.automatic)
                     Divider()
