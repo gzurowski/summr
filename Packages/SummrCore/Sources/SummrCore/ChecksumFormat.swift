@@ -130,10 +130,15 @@ public enum ChecksumFormat {
         return String(path)
     }
 
-    /// Strips a UTF-8 byte-order mark. Text that is not valid UTF-8 most likely comes from a
-    /// Windows tool and is read as Windows-1252.
-    private static func decode(_ data: Data) -> String {
-        let bytes = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
+    /// Decodes a whole file: strips a UTF-8 byte-order mark, then decodes the rest like
+    /// `decodeText(_:)`.
+    static func decode(_ data: Data) -> String {
+        decodeText(data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data)
+    }
+
+    /// Text that is not valid UTF-8 most likely comes from a Windows tool and is read as
+    /// Windows-1252.
+    static func decodeText(_ bytes: Data) -> String {
         if let text = String(validating: bytes, as: UTF8.self) {
             return text
         }

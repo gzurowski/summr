@@ -52,7 +52,7 @@ public enum FileDigester {
 
 extension POSIXError {
     /// The error in `errno`.
-    fileprivate static var current: POSIXError {
+    static var current: POSIXError {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 }
