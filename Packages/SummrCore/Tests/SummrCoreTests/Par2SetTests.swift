@@ -31,12 +31,14 @@ private struct Par2Writer {
         main + files.indices.flatMap { description($0) + checksums($0) }
     }
 
-    func description(_ index: Int) -> [UInt8] {
+    /// `name` replaces the UTF-8 of the file's name, for names in other encodings.
+    func description(_ index: Int, name: [UInt8]? = nil) -> [UInt8] {
         let contents = files[index].contents
         return packet(
             "PAR 2.0\0FileDesc",
             fileID(index) + md5(contents) + md5(Array(contents.prefix(16384)))
-                + littleEndian(UInt64(contents.count)) + padded(Array(files[index].name.utf8), to: 4))
+                + littleEndian(UInt64(contents.count))
+                + padded(name ?? Array(files[index].name.utf8), to: 4))
     }
 
     func checksums(_ index: Int) -> [UInt8] {
@@ -166,6 +168,25 @@ struct Par2SetTests {
 
         #expect(set.files.map(\.length) == [0])
         #expect(set.files.map(\.slices) == [[]])
+    }
+
+    @Test func keepsByteOrderMarkOfName() throws {
+        // Unlike at the start of a checksum file, it's part of the name here.
+        let writer = Par2Writer([("\u{FEFF}fox.txt", fox)])
+
+        let set = try set(from: writer.index)
+
+        #expect(set.files.map(\.name) == ["\u{FEFF}fox.txt"])
+    }
+
+    @Test func readsInvalidUTF8NameAsWindows1252() throws {
+        let writer = Par2Writer([("café.txt", fox)])
+        // From a Windows tool: é is the single byte 0xE9, which is not valid UTF-8.
+        let name = Array("caf".utf8) + [0xE9] + Array(".txt".utf8)
+
+        let set = try set(from: writer.main + writer.description(0, name: name) + writer.checksums(0))
+
+        #expect(set.files.map(\.name) == ["café.txt"])
     }
 
     @Test func skipsDamagedCopies() throws {

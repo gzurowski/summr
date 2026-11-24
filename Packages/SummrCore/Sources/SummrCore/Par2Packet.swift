@@ -143,10 +143,11 @@ extension Par2Packet {
             else {
                 return nil
             }
+            // Not `decode(_:)`: a leading byte-order mark is part of the name.
             return .fileDescription(
                 fileID: Par2Set.Hash(bytes[0..<16]), md5: Par2Set.Hash(bytes[16..<32]),
                 length: length,
-                name: ChecksumFormat.decode(Data(bytes[56...nameEnd])))
+                name: ChecksumFormat.decodeText(Data(bytes[56...nameEnd])))
         case .sliceChecksums:
             // File ID, then an MD5 hash and a CRC-32 per slice.
             guard bytes.count >= 16, (bytes.count - 16) % 20 == 0 else {
