@@ -246,6 +246,30 @@ struct Par2VerifyJobTests {
         ])
     }
 
+    @Test func verifiesSetWrittenByPar2cmdline() async throws {
+        let copy = folder.url.appending(path: "Par2")
+        try FileManager.default.copyItem(at: Fixtures.par2Folder, to: copy)
+        let par2File = copy.appending(path: "files.par2")
+
+        let intact = await Par2VerifyJob.events(for: par2File).all()
+        var data = try Data(contentsOf: copy.appending(path: "data.bin"))
+        data[100] ^= 0xFF
+        try data.write(to: copy.appending(path: "data.bin"))
+        let readme = try FileHandle(forWritingTo: copy.appending(path: "docs/readme.txt"))
+        try readme.truncate(atOffset: 100)
+        try readme.close()
+        try FileManager.default.removeItem(at: copy.appending(path: "fox.txt"))
+        let damaged = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: intact) == [.intact, .intact, .intact])
+        #expect(tally(of: intact) == Par2VerifyJob.Tally(intact: 3, recoverySlices: 4))
+        #expect(outcomes(of: damaged) == [.missing, .damaged(damagedSlices: 1), .damaged(damagedSlices: 3)])
+        // As `par2 verify` reports it: 16 of 21 slices available, and 4 recovery slices.
+        let tally = tally(of: damaged)
+        #expect(tally == Par2VerifyJob.Tally(damaged: 2, missing: 1, neededSlices: 5, recoverySlices: 4))
+        #expect(!tally.canRepair)
+    }
+
     @Test func checksSlicesAcrossChunks() async throws {
         // Slices of 12 bytes don't divide the 1 MiB chunks that files are read in.
         let contents = (0..<FileDigester.chunkSize + 100).map { UInt8(truncatingIfNeeded: $0) }

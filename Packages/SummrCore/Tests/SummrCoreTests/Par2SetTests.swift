@@ -20,6 +20,21 @@ struct Par2SetTests {
         return try Par2Set(urls.flatMap { try Par2Packet.read(from: $0) })
     }
 
+    @Test func readsSetWrittenByPar2cmdline() throws {
+        let urls = Par2Set.par2Files(alongside: Fixtures.par2Folder.appending(path: "files.par2"))
+
+        let set = try Par2Set(urls.flatMap { try Par2Packet.read(from: $0) })
+
+        #expect(urls.map(\.lastPathComponent) == ["files.par2", "files.vol0+2.par2", "files.vol2+2.par2"])
+        #expect(set.sliceSize == 64)
+        #expect(set.files.map(\.name) == ["fox.txt", "data.bin", "docs/readme.txt"])
+        #expect(set.files.map(\.length) == [43, 1000, 238])
+        #expect(set.files[0].md5.description == foxDigest)
+        #expect(set.files.map(\.slices?.count) == [1, 16, 4])
+        #expect(set.unknownFiles.isEmpty)
+        #expect(set.recoverySlices.map(\.exponent) == [0, 1, 2, 3])
+    }
+
     @Test func readsFilesInMainPacketOrder() throws {
         let set = try set(from: writer.index)
 

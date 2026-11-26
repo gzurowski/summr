@@ -10,6 +10,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "SummrCore"),
-        .testTarget(name: "SummrCoreTests", dependencies: ["SummrCore"]),
+        .testTarget(
+            name: "SummrCoreTests",
+            dependencies: ["SummrCore"],
+            resources: [.copy("Fixtures")],
+        ),
     ]
 )
