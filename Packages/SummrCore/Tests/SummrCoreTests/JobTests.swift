@@ -221,7 +221,7 @@ struct Par2VerifyJobTests {
     }
 
     @Test func reportsEachOutcome() async throws {
-        let names = ["intact.txt", "damaged.txt", "truncated.txt", "extended.txt", "missing.txt", "locked.txt"]
+        let names = ["damaged.txt", "extended.txt", "intact.txt", "locked.txt", "missing.txt", "truncated.txt"]
         let writer = Par2Writer(names.map { ($0, fox) })
         try folder.file("intact.txt", fox)
         try folder.file("damaged.txt", damaged(fox))
@@ -235,17 +235,29 @@ struct Par2VerifyJobTests {
 
         let items = try preparation(of: events).items
         #expect(items.map(\.file.name) == names)
-        #expect(items.map(\.size) == [43, 43, 20, 44, 0, 43])
+        #expect(items.map(\.size) == [43, 44, 43, 43, 0, 20])
         #expect(outcomes(of: events) == [
-            .intact,
             .damaged(damagedSlices: 1),
-            // Its third slice ends early, and the three after it are missing.
-            .damaged(damagedSlices: 4),
             // Only the data past its end differs.
             .damaged(damagedSlices: 0),
-            .missing,
+            .intact,
             .unreadable(ReadError(.EACCES)),
+            .missing,
+            // Its third slice ends early, and the three after it are missing.
+            .damaged(damagedSlices: 4),
         ])
+    }
+
+    @Test func listsFilesByName() async throws {
+        let writer = Par2Writer([("track 10.flac", fox), ("cover.jpg", fox), ("track 2.flac", fox)])
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        let preparation = try preparation(of: events)
+        #expect(preparation.items.map(\.file.name) == ["cover.jpg", "track 2.flac", "track 10.flac"])
+        // The set keeps its own order, which repair numbers the slices by.
+        #expect(preparation.set?.files.map(\.name) == ["track 10.flac", "cover.jpg", "track 2.flac"])
     }
 
     @Test func verifiesSetWrittenByPar2cmdline() async throws {
@@ -265,7 +277,8 @@ struct Par2VerifyJobTests {
 
         #expect(outcomes(of: intact) == [.intact, .intact, .intact])
         #expect(tally(of: intact) == Par2VerifyJob.Tally(intact: 3, recoverySlices: 4))
-        #expect(outcomes(of: damaged) == [.missing, .damaged(damagedSlices: 1), .damaged(damagedSlices: 3)])
+        // data.bin, docs/readme.txt, fox.txt
+        #expect(outcomes(of: damaged) == [.damaged(damagedSlices: 1), .damaged(damagedSlices: 3), .missing])
         // As `par2 verify` reports it: 16 of 21 slices available, and 4 recovery slices.
         let tally = tally(of: damaged)
         #expect(tally == Par2VerifyJob.Tally(damaged: 2, missing: 1, neededSlices: 5, recoverySlices: 4))
@@ -289,21 +302,21 @@ struct Par2VerifyJobTests {
     @Test func padsSlicesLargerThanAChunk() async throws {
         let sliceSize = 2 * FileDigester.chunkSize + 4
         let contents = (0..<sliceSize + 43).map { UInt8(truncatingIfNeeded: $0) }
-        let writer = Par2Writer([("intact.bin", contents), ("damaged.bin", contents)], sliceSize: sliceSize)
-        try folder.file("intact.bin", contents)
+        let writer = Par2Writer([("damaged.bin", contents), ("intact.bin", contents)], sliceSize: sliceSize)
         try folder.file("damaged.bin", damaged(contents))
+        try folder.file("intact.bin", contents)
         let par2File = try folder.file("files.par2", writer.index)
 
         let events = await Par2VerifyJob.events(for: par2File).all()
 
-        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: 1), .intact])
     }
 
     @Test func comparesFileOfOneSliceByItsMD5() async throws {
         // Padding these files to the slice size would take forever.
-        let writer = Par2Writer([("intact.txt", fox), ("damaged.txt", fox)], sliceSize: Int.max - 3)
-        try folder.file("intact.txt", fox)
+        let writer = Par2Writer([("damaged.txt", fox), ("intact.txt", fox)], sliceSize: Int.max - 3)
         try folder.file("damaged.txt", damaged(fox))
+        try folder.file("intact.txt", fox)
         // Not the checksums of the slices, which would take as long.
         let checksums = (0..<2).map {
             writer.packet("PAR 2.0\0IFSC\0\0\0\0", writer.fileID($0) + Array(repeating: 0, count: 20))
@@ -314,7 +327,7 @@ struct Par2VerifyJobTests {
 
         let events = await Par2VerifyJob.events(for: par2File).all()
 
-        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: 1), .intact])
     }
 
     @Test func findsDamagedSliceWithMatchingCRC() async throws {
@@ -371,7 +384,8 @@ struct Par2VerifyJobTests {
 
         let events = await Par2VerifyJob.events(for: par2File).all()
 
-        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: nil)])
+        // digits.txt, fox.txt
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: nil), .intact])
         let tally = tally(of: events)
         #expect(tally == Par2VerifyJob.Tally(intact: 1, damaged: 1, unrecoverable: 1))
         #expect(!tally.hasEnoughRecoverySlices)

@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let checksumFiles = urls.filter { HashAlgorithm(checksumFile: $0) != nil }
         let par2Files = urls.filter(Par2Set.isPar2File)
-        // Checksum files and PAR2 files take different jobs, and Summr runs one at a time.
+        // Checksum files and PAR2 files take different jobs
         let files = checksumFiles.isEmpty ? par2Files : checksumFiles
         guard !files.isEmpty else {
             error.pointee =

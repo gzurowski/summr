@@ -26,7 +26,8 @@ public enum Par2VerifyJob {
         public var set: Par2Set?
         /// Why the set couldn't be read, if it couldn't.
         public var failure: ReadError?
-        /// One per file of the set, in its order.
+        /// One per file of the set, in name order as Finder sorts names. The set orders its files
+        /// by their IDs, which are hashes.
         public var items: [Item]
     }
 
@@ -132,11 +133,13 @@ public enum Par2VerifyJob {
         }
 
         let folder = par2File.deletingLastPathComponent()
-        let items = set.files.map { file in
-            let url = VerifyJob.resolve(file.name, in: folder)
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            return Item(file: file, url: url, size: size)
-        }
+        let items = set.files
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .map { file in
+                let url = VerifyJob.resolve(file.name, in: folder)
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                return Item(file: file, url: url, size: size)
+            }
         return Preparation(set: set, items: items)
     }
 
