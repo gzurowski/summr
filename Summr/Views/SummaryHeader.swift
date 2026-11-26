@@ -15,7 +15,8 @@ struct Summary {
     var progress: Double?
     /// Under the progress bar: the bytes processed and, once known, the time left.
     var progressDetail: String?
-    /// While the job looks for what to hash, before there's a total to measure progress against.
+    /// While the job looks for what to hash, or reads what it needs first. The bar is grey and
+    /// without a percentage then, so it doesn't look like going back when the hashing starts over.
     var isPreparing = false
     /// macOS privacy settings kept Summr from reading some files.
     var isAccessBlocked = false
@@ -41,6 +42,9 @@ struct SummaryHeader: View {
                 if let progress = summary.progress {
                     HStack(spacing: 12) {
                         ProgressView(value: progress)
+                            .tint(summary.isPreparing ? .gray : nil)
+                            // A new bar once preparing is done, rather than one animating back.
+                            .id(summary.isPreparing)
                         // Takes its space while preparing too, so the bar doesn't shrink when it appears.
                         PercentLabel(fraction: progress)
                             .opacity(summary.isPreparing ? 0 : 1)
@@ -224,7 +228,8 @@ extension Summary {
         let bytesRead = state.preparationBytesRead
         return Summary(
             title: "Reading recovery set…", progress: Double(bytesRead) / Double(totalBytes),
-            progressDetail: progressDetail(bytesRead, of: totalBytes, remainingTime: nil))
+            progressDetail: progressDetail(bytesRead, of: totalBytes, remainingTime: nil),
+            isPreparing: true)
     }
 
     /// Whether the set's recovery blocks suffice to repair its failed files. PAR2 tools say
