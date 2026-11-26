@@ -7,15 +7,15 @@ struct JobRow: Identifiable {
     enum Status {
         case waiting
         case running(fraction: Double)
-        case matched, hashed, mismatch, missing, unreadable
+        case matched, intact, hashed, mismatch, damaged, missing, unreadable
 
         /// Sorts problems first, then finished files, then those still to come.
         var rank: Int {
             switch self {
-            case .mismatch: 0
+            case .mismatch, .damaged: 0
             case .missing: 1
             case .unreadable: 2
-            case .matched, .hashed: 3
+            case .matched, .intact, .hashed: 3
             case .running: 4
             case .waiting: 5
             }
@@ -44,8 +44,10 @@ struct JobRow: Identifiable {
         case .waiting: "Waiting"
         case .running(let fraction): "Hashing, \(fraction.formatted(.progressPercent))"
         case .matched: "Match"
+        case .intact: "Intact"
         case .hashed: "Hashed"
         case .mismatch: "Mismatch"
+        case .damaged: detail ?? "Damaged"
         case .missing: "Missing"
         case .unreadable: ["Unreadable", detail].compactMap { $0 }.joined(separator: ", ")
         }
@@ -85,9 +87,9 @@ extension JobRow {
                 Image(systemName: "circle.dotted").foregroundStyle(.secondary)
             case .running:
                 ProgressView().controlSize(.mini)
-            case .matched, .hashed:
+            case .matched, .intact, .hashed:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            case .mismatch:
+            case .mismatch, .damaged:
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
             case .missing:
                 Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
@@ -202,6 +204,35 @@ extension JobRow {
         case .finished(.mismatch):
             self.status = .mismatch
             detail = "Mismatch"
+        case .finished(.missing):
+            self.status = .missing
+            detail = "Missing"
+        case .finished(.unreadable(let error)):
+            self.status = .unreadable
+            detail = error.reason
+        }
+    }
+
+    init(index: Int, item: Par2VerifyJob.Item, status: Par2VerifyJob.State.Status, isRunning: Bool) {
+        id = index
+        name = item.file.name
+        url = item.url
+        switch status {
+        case .running(let bytesRead) where isRunning:
+            self.status = .running(fraction: Self.fraction(bytesRead, of: item.size))
+        case .waiting, .running:
+            self.status = .waiting
+        case .finished(.intact):
+            self.status = .intact
+        case .finished(.damaged(let damagedSlices)):
+            self.status = .damaged
+            let slices = item.file.slices?.count ?? 0
+            detail =
+                switch damagedSlices {
+                case 0: "Extra data at the end"
+                case let damaged? where slices > 1: "\(damaged) of \(slices) blocks damaged"
+                default: "Damaged"
+                }
         case .finished(.missing):
             self.status = .missing
             detail = "Missing"

@@ -220,4 +220,12 @@ struct Par2SetTests {
                 "movie.vol01+02.par2", "movie.par2", "movie.vol00+01.par2", "movie.vol03+04.PAR2",
             ])
     }
+
+    @Test func recognizesPar2FilesByName() {
+        let names = ["movie.par2", "movie.vol0+2.PAR2", "movie.vol.par2", ".par2", "movie.par2.txt", "movie.md5"]
+
+        let recognized = names.map { Par2Set.isPar2File(URL(filePath: "/files/\($0)")) }
+
+        #expect(recognized == [true, true, true, false, false, false])
+    }
 }

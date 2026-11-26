@@ -154,6 +154,99 @@ extension Summary {
         return summary
     }
 
+    static func par2(
+        _ state: Par2VerifyJob.State, par2File: URL, phase: AppModel.Phase, remainingTime: Duration?
+    ) -> Summary {
+        let count = state.statuses.count
+        let tally = Par2VerifyJob.tally(state)
+        let unknownFiles = state.preparation?.set?.unknownFiles.count ?? 0
+        let failed = tally.failed + unknownFiles
+        var details: [String] = []
+        let breakdown = [
+            counted(tally.damaged, "damaged", "damaged"),
+            counted(tally.missing, "missing", "missing"),
+            counted(tally.unreadable, "unreadable", "unreadable"),
+        ].compactMap { $0 }
+        if !breakdown.isEmpty {
+            details.append(breakdown.joined(separator: ", "))
+        }
+        if unknownFiles > 0 {
+            details.append("\(files(unknownFiles)) couldn't be checked: the set's details are damaged")
+        }
+        // "No PAR2 recovery set found" comes without a code, and would repeat the title.
+        if let failure = state.preparation?.failure, failure.code != nil {
+            details.append("\(par2File.lastPathComponent): \(failure.reason)")
+        }
+        if phase == .finished, failed > 0 {
+            details.append(repairDetail(tally))
+        }
+
+        var summary: Summary =
+            switch phase {
+            case .running where state.preparation == nil:
+                readingSummary(state)
+            case .running:
+                Summary(
+                    title: "\(state.finishedCount) of \(files(count)) checked", details: details,
+                    progress: state.fractionCompleted,
+                    progressDetail: progressDetail(
+                        state.processedBytes, of: state.totalBytes, remainingTime: remainingTime))
+            case .stopped:
+                Summary(
+                    verdict: .stopped,
+                    title: "Stopped after \(state.finishedCount) of \(files(count))",
+                    details: details)
+            case .finished where state.preparation?.set == nil:
+                Summary(verdict: .empty, title: "No recovery set found", details: details)
+            case .finished where count + unknownFiles == 0:
+                Summary(verdict: .empty, title: "No files in the recovery set")
+            case .finished where failed == 0:
+                Summary(
+                    verdict: .passed,
+                    title: count == 1 ? "The file is intact" : "All \(count) files are intact")
+            case .finished:
+                Summary(
+                    verdict: .failed, title: "\(failed) of \(files(count + unknownFiles)) failed",
+                    details: details)
+            }
+        summary.isAccessBlocked =
+            state.statuses.contains(where: isBlockedByPrivacySettings)
+            || state.preparation?.failure?.isBlockedByPrivacySettings == true
+        return summary
+    }
+
+    /// Reading the .par2 files, which reports its progress once it knows their size.
+    private static func readingSummary(_ state: Par2VerifyJob.State) -> Summary {
+        let totalBytes = state.preparationTotalBytes
+        guard totalBytes > 0 else {
+            return Summary(title: "Reading recovery set…", progress: 0, isPreparing: true)
+        }
+        let bytesRead = state.preparationBytesRead
+        return Summary(
+            title: "Reading recovery set…", progress: Double(bytesRead) / Double(totalBytes),
+            progressDetail: progressDetail(bytesRead, of: totalBytes, remainingTime: nil))
+    }
+
+    /// Whether the set's recovery blocks suffice to repair its failed files. PAR2 tools say
+    /// "blocks" where the specification says "slices".
+    private static func repairDetail(_ tally: Par2VerifyJob.Tally) -> String {
+        if tally.hasUnknownRecoverableFiles {
+            return "Repair needs the details of every file in the set"
+        }
+        if tally.unrecoverable > 0 {
+            return "\(files(tally.unrecoverable)) can't be repaired: the set only verifies them"
+        }
+        // Such as for a file with only extra data at its end.
+        if tally.neededSlices == 0 {
+            return "Repair needs no recovery blocks"
+        }
+        if tally.hasEnoughRecoverySlices {
+            return "Repair needs \(tally.neededSlices) of \(blocks(tally.recoverySlices))"
+        }
+        let available = tally.recoverySlices == 0 ? "none" : "only \(tally.recoverySlices)"
+        return "Repair needs \(blocks(tally.neededSlices)), but the set has \(available)"
+    }
+
     static func create(_ state: CreateJob.State, phase: AppModel.Phase, remainingTime: Duration?)
         -> Summary
     {
@@ -192,6 +285,13 @@ extension Summary {
     }
 
     private static func isBlockedByPrivacySettings(_ status: VerifyJob.State.Status) -> Bool {
+        guard case .finished(.unreadable(let error)) = status else {
+            return false
+        }
+        return error.isBlockedByPrivacySettings
+    }
+
+    private static func isBlockedByPrivacySettings(_ status: Par2VerifyJob.State.Status) -> Bool {
         guard case .finished(.unreadable(let error)) = status else {
             return false
         }
@@ -243,6 +343,10 @@ extension Summary {
 
     private static func lines(_ count: Int) -> String {
         count == 1 ? "1 line" : "\(count) lines"
+    }
+
+    private static func blocks(_ count: Int) -> String {
+        count == 1 ? "1 recovery block" : "\(count) recovery blocks"
     }
 
     /// "2 mismatches", or nil for none.

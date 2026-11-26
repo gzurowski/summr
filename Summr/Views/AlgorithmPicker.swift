@@ -12,7 +12,7 @@ struct AlgorithmPicker: View {
                 Text(option.name).tag(Optional(option))
             }
             if model.shownAlgorithm == nil {
-                Text("Mixed").tag(HashAlgorithm?.none)
+                Text(model.isVerifyingPar2 ? "PAR2" : "Mixed").tag(HashAlgorithm?.none)
             }
         }
         if model.isVerifying {
@@ -20,7 +20,7 @@ struct AlgorithmPicker: View {
             picker
                 .disabled(true)
                 .focusable(false)
-                .help("Set by the checksum file")
+                .help(model.isVerifyingPar2 ? "Set by the recovery set" : "Set by the checksum file")
         } else {
             picker
                 .help("Algorithm for new checksum files")

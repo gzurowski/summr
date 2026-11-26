@@ -64,6 +64,14 @@ struct JobView: View {
                 JobRow(index: index, item: items[index], status: state.statuses[index], isRunning: isRunning)
             }
             table(summary, rows: rows, resultTitle: "Result")
+        case .par2(let par2File, let state):
+            let items = state.preparation?.items ?? []
+            let summary = Summary.par2(
+                state, par2File: par2File, phase: model.phase, remainingTime: model.remainingTime)
+            let rows = items.indices.map { index in
+                JobRow(index: index, item: items[index], status: state.statuses[index], isRunning: isRunning)
+            }
+            table(summary, rows: rows, resultTitle: "Result")
         case .create(_, let state):
             let files = state.preparation ?? []
             VStack(spacing: 0) {
