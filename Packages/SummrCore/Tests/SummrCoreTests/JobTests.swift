@@ -201,3 +201,181 @@ struct VerifyJobTests {
         #expect(try preparation(of: log.events).items.count == 1)
     }
 }
+
+private func tally(of events: [Par2VerifyJob.Event]) -> Par2VerifyJob.Tally {
+    var state = Par2VerifyJob.State()
+    for event in events {
+        state.apply(event)
+    }
+    return Par2VerifyJob.tally(state)
+}
+
+struct Par2VerifyJobTests {
+    private let folder: TemporaryDirectory
+    private let digits = Array("0123456789".utf8)
+
+    init() throws {
+        folder = try TemporaryDirectory()
+    }
+
+    @Test func reportsEachOutcome() async throws {
+        let names = ["intact.txt", "damaged.txt", "truncated.txt", "extended.txt", "missing.txt", "locked.txt"]
+        let writer = Par2Writer(names.map { ($0, fox) })
+        try folder.file("intact.txt", fox)
+        try folder.file("damaged.txt", damaged(fox))
+        try folder.file("truncated.txt", fox.prefix(20))
+        try folder.file("extended.txt", fox + [0])
+        let locked = try folder.file("locked.txt", fox)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        let items = try preparation(of: events).items
+        #expect(items.map(\.file.name) == names)
+        #expect(items.map(\.size) == [43, 43, 20, 44, 0, 43])
+        #expect(outcomes(of: events) == [
+            .intact,
+            .damaged(damagedSlices: 1),
+            // Its third slice ends early, and the three after it are missing.
+            .damaged(damagedSlices: 4),
+            // Only the data past its end differs.
+            .damaged(damagedSlices: 0),
+            .missing,
+            .unreadable(ReadError(.EACCES)),
+        ])
+    }
+
+    @Test func checksSlicesAcrossChunks() async throws {
+        // Slices of 12 bytes don't divide the 1 MiB chunks that files are read in.
+        let contents = (0..<FileDigester.chunkSize + 100).map { UInt8(truncatingIfNeeded: $0) }
+        let writer = Par2Writer([("large.bin", contents)], sliceSize: 12)
+        var damagedContents = contents
+        damagedContents[0] ^= 0xFF
+        try folder.file("large.bin", damagedContents)
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
+    }
+
+    @Test func padsSlicesLargerThanAChunk() async throws {
+        let sliceSize = 2 * FileDigester.chunkSize + 4
+        let contents = (0..<sliceSize + 43).map { UInt8(truncatingIfNeeded: $0) }
+        let writer = Par2Writer([("intact.bin", contents), ("damaged.bin", contents)], sliceSize: sliceSize)
+        try folder.file("intact.bin", contents)
+        try folder.file("damaged.bin", damaged(contents))
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+    }
+
+    @Test func comparesFileOfOneSliceByItsMD5() async throws {
+        // Padding these files to the slice size would take forever.
+        let writer = Par2Writer([("intact.txt", fox), ("damaged.txt", fox)], sliceSize: Int.max - 3)
+        try folder.file("intact.txt", fox)
+        try folder.file("damaged.txt", damaged(fox))
+        // Not the checksums of the slices, which would take as long.
+        let checksums = (0..<2).map {
+            writer.packet("PAR 2.0\0IFSC\0\0\0\0", writer.fileID($0) + Array(repeating: 0, count: 20))
+        }
+        let par2File = try folder.file(
+            "files.par2",
+            writer.main + writer.description(0) + checksums[0] + writer.description(1) + checksums[1])
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+    }
+
+    @Test func findsDamagedSliceWithMatchingCRC() async throws {
+        // The second slices have the same CRC-32, 4DDB0C25.
+        let writer = Par2Writer([("words.txt", Array("abcdefghplumless".utf8))])
+        try folder.file("words.txt", Array("abcdefghbuckeroo".utf8))
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
+        #expect(!tally(of: events).canRepair)
+    }
+
+    @Test func talliesTheRecoverySlicesRepairNeeds() async throws {
+        let writer = Par2Writer([("damaged.txt", fox), ("missing.txt", digits)])
+        try folder.file("damaged.txt", damaged(fox))
+        let par2File = try folder.file("files.par2", writer.index)
+        let recoveryFile = try folder.file("files.vol00+02.par2", writer.recoverySlice(0) + writer.recoverySlice(1))
+
+        let tooFew = tally(of: await Par2VerifyJob.events(for: par2File).all())
+        try folder.file("files.vol02+01.par2", writer.recoverySlice(2))
+        let enough = tally(of: await Par2VerifyJob.events(for: par2File).all())
+        let fromRecoveryFile = tally(of: await Par2VerifyJob.events(for: recoveryFile).all())
+
+        // One slice of damaged.txt, both of missing.txt.
+        #expect(tooFew == Par2VerifyJob.Tally(damaged: 1, missing: 1, neededSlices: 3, recoverySlices: 2))
+        #expect(!tooFew.canRepair)
+        #expect(enough.recoverySlices == 3)
+        #expect(enough.canRepair)
+        #expect(fromRecoveryFile == enough)
+    }
+
+    @Test func cannotRepairFilesTheSetOnlyVerifies() async throws {
+        let writer = Par2Writer([("fox.txt", fox), ("digits.txt", digits)], recoverableCount: 1)
+        try folder.file("fox.txt", fox)
+        try folder.file("digits.txt", damaged(digits))
+        // Without the checksums of the slices of digits.txt.
+        let par2File = try folder.file(
+            "files.par2", writer.main + writer.description(0) + writer.checksums(0) + writer.description(1))
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: nil)])
+        let tally = tally(of: events)
+        #expect(tally == Par2VerifyJob.Tally(intact: 1, damaged: 1, unrecoverable: 1))
+        #expect(!tally.canRepair)
+    }
+
+    @Test func cannotRepairWithoutTheDetailsOfEveryRecoverableFile() async throws {
+        let writer = Par2Writer([("fox.txt", fox), ("digits.txt", digits)])
+        try folder.file("fox.txt", damaged(fox))
+        try folder.file("digits.txt", digits)
+        // Without the description of digits.txt.
+        let par2File = try folder.file(
+            "files.par2",
+            writer.main + writer.description(0) + writer.checksums(0) + writer.checksums(1) + writer.recoverySlice(0))
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(try preparation(of: events).items.map(\.file.name) == ["fox.txt"])
+        let tally = tally(of: events)
+        #expect(
+            tally == Par2VerifyJob.Tally(damaged: 1, neededSlices: 1, recoverySlices: 1, hasUnknownRecoverableFiles: true))
+        #expect(!tally.canRepair)
+    }
+
+    @Test func reportsWhyTheSetCantBeRead() async throws {
+        let notPar2 = try folder.file("notes.par2", Array("not a recovery set".utf8))
+        let missing = folder.url.appending(path: "missing.par2")
+
+        for (par2File, failure) in [(notPar2, ReadError(Par2Error.noRecoverySet)), (missing, ReadError(.ENOENT))] {
+            let events = await Par2VerifyJob.events(for: par2File).all()
+
+            #expect(events.count == 1)
+            #expect(try preparation(of: events).failure == failure)
+        }
+    }
+
+    @Test func reportsNothingWhenCancelled() async throws {
+        try folder.file("fox.txt", fox)
+        let par2File = try folder.file("files.par2", Par2Writer([("fox.txt", fox)]).index)
+        let log = EventLog<Par2VerifyJob.Event>()
+        withUnsafeCurrentTask { $0?.cancel() }
+
+        await Par2VerifyJob.run(par2File, report: log.append)
+
+        #expect(log.events.isEmpty)
+    }
+}

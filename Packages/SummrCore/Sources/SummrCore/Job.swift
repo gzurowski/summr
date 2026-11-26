@@ -30,9 +30,7 @@ enum Job {
         }
     }
 
-    /// Hashes each file with its algorithm, as many at a time as `parallelism` allows, and reports
-    /// each one's start, progress and outcome. Returns early when the current task is cancelled,
-    /// without reporting outcomes for the files it stopped.
+    /// Hashes each file with its algorithm, see `process`.
     @concurrent
     static func digest<Preparation, Outcome>(
         _ files: [(url: URL, algorithm: HashAlgorithm)],
@@ -40,9 +38,31 @@ enum Job {
         report: @escaping @Sendable (JobEvent<Preparation, Outcome>) -> Void,
         outcome: @escaping @Sendable (_ index: Int, Result<String, any Error>) -> Outcome
     ) async {
-        let limit = parallelism.limit(for: files.map(\.url))
+        await process(files.map(\.url), parallelism: parallelism, report: report) {
+            index, progress throws(CancellationError) in
+            let file = files[index]
+            let result = Result { try FileDigester.digest(of: file.url, algorithm: file.algorithm, progress: progress) }
+            if case .failure(let error as CancellationError) = result {
+                throw error
+            }
+            return outcome(index, result)
+        }
+    }
+
+    /// Runs `work` on each file, as many at a time as `parallelism` allows, and reports each one's
+    /// start, progress and outcome. `work` gets the file's index and reports the bytes it has read
+    /// to `progress`. Returns early when the current task is cancelled, without reporting outcomes
+    /// for the files that `work` stopped.
+    @concurrent
+    static func process<Preparation, Outcome>(
+        _ urls: [URL],
+        parallelism: Parallelism,
+        report: @escaping @Sendable (JobEvent<Preparation, Outcome>) -> Void,
+        work: @escaping @Sendable (_ index: Int, _ progress: (Int) -> Void) throws(CancellationError) -> Outcome
+    ) async {
+        let limit = parallelism.limit(for: urls)
         await withTaskGroup(of: Void.self) { group in
-            for (index, file) in files.enumerated() {
+            for index in urls.indices {
                 if index >= limit {
                     await group.next()
                 }
@@ -52,20 +72,18 @@ enum Job {
                 group.addTask {
                     report(.started(index: index))
                     var lastReport = ContinuousClock.now
-                    let result = Result {
-                        try FileDigester.digest(of: file.url, algorithm: file.algorithm) { bytesRead in
-                            let now = ContinuousClock.now
-                            guard now - lastReport >= progressInterval else {
-                                return
-                            }
-                            lastReport = now
-                            report(.progress(index: index, bytesRead: bytesRead))
+                    let outcome = try? work(index) { bytesRead in
+                        let now = ContinuousClock.now
+                        guard now - lastReport >= progressInterval else {
+                            return
                         }
+                        lastReport = now
+                        report(.progress(index: index, bytesRead: bytesRead))
                     }
-                    if case .failure(is CancellationError) = result {
+                    guard let outcome else {
                         return
                     }
-                    report(.finished(index: index, outcome(index, result)))
+                    report(.finished(index: index, outcome))
                 }
             }
         }

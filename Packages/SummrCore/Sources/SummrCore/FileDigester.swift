@@ -14,11 +14,21 @@ public enum FileDigester {
         try digest(of: url, using: algorithm.hasher, progress: progress)
     }
 
-    // POSIX reads rather than memory-mapping: an I/O error on a network or removable volume
-    // would crash a mapped read instead of throwing.
     private static func digest<H: StreamingHasher>(
         of url: URL, using _: H.Type, progress: (Int) -> Void
     ) throws -> String {
+        var hasher = H()
+        try forEachChunk(of: url, progress: progress) { hasher.update(bufferPointer: $0) }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Passes the file's contents to `body` chunk by chunk.
+    /// `progress` and errors as for `digest(of:algorithm:progress:)`.
+    // POSIX reads rather than memory-mapping: an I/O error on a network or removable volume
+    // would crash a mapped read instead of throwing.
+    static func forEachChunk(
+        of url: URL, progress: (Int) -> Void, _ body: (UnsafeRawBufferPointer) -> Void
+    ) throws {
         let file = open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)
         guard file >= 0 else {
             throw POSIXError.current
@@ -28,7 +38,6 @@ public enum FileDigester {
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: chunkSize, alignment: 1)
         defer { buffer.deallocate() }
 
-        var hasher = H()
         var bytesRead = 0
         while true {
             try Task.checkCancellation()
@@ -42,11 +51,10 @@ public enum FileDigester {
             if count == 0 {
                 break
             }
-            hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: buffer[..<count]))
+            body(UnsafeRawBufferPointer(rebasing: buffer[..<count]))
             bytesRead += count
             progress(bytesRead)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 
