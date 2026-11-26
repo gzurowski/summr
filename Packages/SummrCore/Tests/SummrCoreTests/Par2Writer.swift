@@ -52,7 +52,7 @@ struct Par2Writer {
             littleEndian(UInt32(exponent)) + Array(repeating: UInt8(exponent), count: size ?? sliceSize))
     }
 
-    private func packet(_ type: String, _ body: [UInt8]) -> [UInt8] {
+    func packet(_ type: String, _ body: [UInt8]) -> [UInt8] {
         let hashed = setID + Array(type.utf8) + body
         return Array("PAR2\0PKT".utf8) + littleEndian(UInt64(64 + body.count)) + md5(hashed) + hashed
     }

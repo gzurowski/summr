@@ -7,7 +7,7 @@ public enum Par2VerifyJob {
         case intact
         /// `damagedSlices` counts the slices that differ from the set's checksums, including those
         /// missing from the file's end. 0 if only data past its end differs. Nil if the set doesn't
-        /// list the checksums of the file's slices.
+        /// list the checksums of the file's slices, and data within its length differs.
         case damaged(damagedSlices: Int?)
         case missing
         case unreadable(ReadError)
@@ -120,12 +120,13 @@ public enum Par2VerifyJob {
     /// Reads the file once to compare the MD5 hash of each slice, as par2cmdline does: if they all
     /// match and the file has its length, its whole MD5 hash adds nothing. CRC-32s would be faster,
     /// but a damaged slice can have the same CRC-32.
+    /// A file of one slice is compared by its whole MD5 hash instead, which needs no padding: a set
+    /// can declare slices far larger than its files.
     private static func check(_ item: Item, sliceSize: Int, progress: (Int) -> Void) throws
         -> Outcome
     {
-        guard let slices = item.file.slices else {
-            let md5 = try FileDigester.digest(of: item.url, algorithm: .md5, progress: progress)
-            return md5 == item.file.md5.description ? .intact : .damaged(damagedSlices: nil)
+        guard let slices = item.file.slices, slices.count > 1 else {
+            return try checkWhole(item, progress: progress)
         }
 
         var hashes = SliceHashes(sliceSize: sliceSize, length: item.file.length)
@@ -138,6 +139,24 @@ public enum Par2VerifyJob {
         let damaged = slices.indices.count { $0 >= actual.count || actual[$0] != slices[$0].md5 }
         if damaged > 0 || bytesRead != item.file.length {
             return .damaged(damagedSlices: damaged)
+        }
+        return .intact
+    }
+
+    /// Compares the MD5 hash of the file, up to its length in the set.
+    private static func checkWhole(_ item: Item, progress: (Int) -> Void) throws -> Outcome {
+        let length = item.file.length
+        var md5 = Insecure.MD5()
+        var bytesRead = 0
+        try FileDigester.forEachChunk(of: item.url, progress: progress) { chunk in
+            md5.update(bufferPointer: UnsafeRawBufferPointer(rebasing: chunk.prefix(max(length - bytesRead, 0))))
+            bytesRead += chunk.count
+        }
+        if Par2Set.Hash(md5.finalize()) != item.file.md5 {
+            return .damaged(damagedSlices: item.file.slices?.count)
+        }
+        if bytesRead != length {
+            return .damaged(damagedSlices: 0)
         }
         return .intact
     }
@@ -202,10 +221,12 @@ private struct SliceHashes {
         }
     }
 
-    /// Pads a partial last slice with zeros, as the set's checksums do.
+    /// Pads a partial last slice with zeros, as the set's checksums do. That padding is shorter
+    /// than the file, which has more than one slice. A slice that the file ends in early is left
+    /// out instead, so it counts as damaged: its padding could be as long as a slice.
     /// Throws `CancellationError` if the current task is cancelled.
     func finalize() throws -> [Par2Set.Hash] {
-        guard position % sliceSize != 0 else {
+        guard position % sliceSize != 0, position == length else {
             return hashes
         }
         var md5 = md5
