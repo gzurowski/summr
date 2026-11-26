@@ -69,7 +69,7 @@ private struct Par2Writer {
     }
 
     // The specification derives it from the file's length and contents too; any unique ID will do here.
-    private func fileID(_ index: Int) -> [UInt8] {
+    func fileID(_ index: Int) -> [UInt8] {
         md5(Array(files[index].name.utf8))
     }
 }
@@ -123,6 +123,7 @@ struct Par2SetTests {
         #expect(set.files[0].md5.description == foxDigest)
         #expect(set.files.map(\.slices?.count) == [6, 2])
         #expect(set.files.map(\.isRecoverable) == [true, true])
+        #expect(set.unknownFiles.isEmpty)
         #expect(set.recoverySlices.isEmpty)
     }
 
@@ -151,14 +152,17 @@ struct Par2SetTests {
 
         let complete = try set(from: writer.index)
         let withoutChecksums = try set(from: writer.main + first + writer.description(1))
+        let withWrongChecksums = try set(
+            from: writer.main + first + writer.description(1) + longer.checksums(1))
 
         #expect(complete.files.map(\.isRecoverable) == [true, false])
         #expect(complete.files.map(\.slices?.count) == [6, 2])
         #expect(withoutChecksums.files.map(\.slices?.count) == [6, nil])
         // Checksums the set does list must still fit the file.
-        #expect(throws: Par2Error.missingFileDetails(count: 1)) {
-            try set(from: writer.main + first + writer.description(1) + longer.checksums(1))
-        }
+        #expect(withWrongChecksums.files.map(\.name) == ["fox.txt"])
+        #expect(
+            withWrongChecksums.unknownFiles
+                == [Par2Set.UnknownFile(id: Par2Set.Hash(writer.fileID(1)), isRecoverable: false)])
     }
 
     @Test func readsEmptyFileWithoutSliceChecksums() throws {
@@ -242,17 +246,24 @@ struct Par2SetTests {
         }
     }
 
-    @Test func requiresDetailsOfEveryFile() throws {
+    @Test func reportsFilesWithoutDetails() throws {
         // Same file names, so same set, but its checksums of fox.txt list too many slices.
         let longer = Par2Writer([("fox.txt", fox + fox), writer.files[1]])
         let rest = writer.description(1) + writer.checksums(1)
+        let unknownFox = Par2Set.UnknownFile(id: Par2Set.Hash(writer.fileID(0)), isRecoverable: true)
+        let unknownDigits = Par2Set.UnknownFile(id: Par2Set.Hash(writer.fileID(1)), isRecoverable: true)
 
-        #expect(throws: Par2Error.missingFileDetails(count: 2)) { try set(from: writer.main) }
-        #expect(throws: Par2Error.missingFileDetails(count: 1)) {
-            try set(from: writer.main + damaged(writer.description(0)) + writer.checksums(0) + rest)
-        }
-        #expect(throws: Par2Error.missingFileDetails(count: 1)) {
-            try set(from: writer.main + writer.description(0) + longer.checksums(0) + rest)
+        let mainOnly = try set(from: writer.main)
+        let withoutDescription = try set(
+            from: writer.main + damaged(writer.description(0)) + writer.checksums(0) + rest)
+        let withWrongChecksums = try set(
+            from: writer.main + writer.description(0) + longer.checksums(0) + rest)
+
+        #expect(mainOnly.files.isEmpty)
+        #expect(mainOnly.unknownFiles == [unknownFox, unknownDigits])
+        for set in [withoutDescription, withWrongChecksums] {
+            #expect(set.files.map(\.name) == ["docs/digits.txt"])
+            #expect(set.unknownFiles == [unknownFox])
         }
     }
 
