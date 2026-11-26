@@ -189,6 +189,24 @@ struct Par2SetTests {
         }
     }
 
+    @Test func reportsHowFarItHasRead() throws {
+        let large = writer.recoverySlice(0, size: 2 * FileDigester.chunkSize)
+        let last = writer.recoverySlice(2)
+        // Damaged by a length that spans the last packet, so it's read to the end before the last.
+        let spanning = withLength(writer.recoverySlice(1), UInt64(writer.recoverySlice(1).count + last.count))
+        let bytes = writer.index + Array("garbage".utf8) + large + spanning + last
+        let url = try folder.file("files.par2", bytes)
+        var positions: [Int] = []
+
+        _ = try Par2Packet.read(from: url) { positions.append($0) }
+
+        #expect(positions == positions.sorted())
+        // Within the large packet too.
+        let largeEnd = bytes.count - spanning.count - last.count
+        #expect(positions.contains { $0 > largeEnd - large.count && $0 < largeEnd })
+        #expect(positions.last == bytes.count)
+    }
+
     @Test func findsTheFilesOfASetByName() throws {
         let names = [
             "movie.par2", "movie.vol00+01.par2", "movie.vol01+02.par2", "movie.vol03+04.PAR2",

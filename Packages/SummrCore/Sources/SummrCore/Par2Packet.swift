@@ -39,9 +39,10 @@ extension Par2Packet {
 
     /// The intact packets of the .par2 file at `url`, in file order.
     /// Damaged packets, packets of other kinds and anything between packets are skipped.
+    /// `progress` receives how far into the file it has read, after each packet and each chunk of a large one.
     /// Throws `CancellationError` if the current task is cancelled.
     /// Throws `POSIXError` if the file can't be opened or read.
-    static func read(from url: URL) throws -> [Par2Packet] {
+    static func read(from url: URL, progress: (Int) -> Void = { _ in }) throws -> [Par2Packet] {
         let descriptor = open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else {
             throw POSIXError.current
@@ -49,31 +50,43 @@ extension Par2Packet {
         defer { close(descriptor) }
         let file = try RandomAccessFile(descriptor: descriptor)
 
+        // A damaged packet can be read past where reading resumes, so only further positions count.
+        var furthest = 0
+        func advance(to position: Int) {
+            guard position > furthest else {
+                return
+            }
+            furthest = position
+            progress(position)
+        }
+
         var packets: [Par2Packet] = []
         var offset = 0
         while offset + headerSize <= file.size {
             try Task.checkCancellation()
-            guard let found = try packet(at: offset, in: file, url: url) else {
+            guard let found = try packet(at: offset, in: file, url: url, progress: advance) else {
                 // Damaged, or not a packet at all: resume at the next magic sequence.
                 guard let next = try file.firstOffset(of: magic, after: offset) else {
                     break
                 }
                 offset = next
+                advance(to: offset)
                 continue
             }
             if let packet = found.packet {
                 packets.append(packet)
             }
             offset += found.length
+            advance(to: offset)
         }
         return packets
     }
 
     /// The length of the intact packet at `offset`, with the packet.
     /// Nil if there's no intact packet at `offset`.
-    private static func packet(at offset: Int, in file: RandomAccessFile, url: URL) throws
-        -> (length: Int, packet: Par2Packet?)?
-    {
+    private static func packet(
+        at offset: Int, in file: RandomAccessFile, url: URL, progress: (Int) -> Void
+    ) throws -> (length: Int, packet: Par2Packet?)? {
         // Magic sequence, length, MD5 hash of the rest of the packet, set ID, kind.
         let header = try file.read(at: offset, count: headerSize)
         guard header.count == headerSize, header.starts(with: magic),
@@ -96,7 +109,8 @@ extension Par2Packet {
         md5.update(data: header[32...])
         guard
             let bytes = try file.hash(
-                at: offset + headerSize, count: bodySize, into: &md5, keeping: keptSize),
+                at: offset + headerSize, count: bodySize, into: &md5, keeping: keptSize,
+                progress: progress),
             Par2Set.Hash(md5.finalize()) == Par2Set.Hash(header[16..<32])
         else {
             return nil
@@ -209,10 +223,11 @@ private struct RandomAccessFile {
     }
 
     /// Feeds `count` bytes from `offset` to `md5` and returns the first `keptCount` of them.
-    /// Nil if the file ends before.
-    func hash(at offset: Int, count: Int, into md5: inout Insecure.MD5, keeping keptCount: Int)
-        throws -> [UInt8]?
-    {
+    /// Nil if the file ends before. `progress` receives the position after each chunk.
+    func hash(
+        at offset: Int, count: Int, into md5: inout Insecure.MD5, keeping keptCount: Int,
+        progress: (Int) -> Void
+    ) throws -> [UInt8]? {
         var kept: [UInt8] = []
         var position = offset
         let end = offset + count
@@ -225,6 +240,7 @@ private struct RandomAccessFile {
             md5.update(data: chunk)
             kept += chunk.prefix(keptCount - kept.count)
             position += chunk.count
+            progress(position)
         }
         return kept
     }

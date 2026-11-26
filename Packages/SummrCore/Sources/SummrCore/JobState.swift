@@ -24,6 +24,10 @@ public struct JobState<Preparation: JobPreparation, Outcome: Sendable>: Sendable
         case finished(Outcome)
     }
 
+    /// What the job has read to find its items, see `JobEvent.preparing`.
+    /// 0 of 0 for jobs that don't report it.
+    public private(set) var preparationBytesRead = 0
+    public private(set) var preparationTotalBytes = 0
     /// Nil until the job has found its items.
     public private(set) var preparation: Preparation?
     /// In item order.
@@ -50,6 +54,9 @@ public struct JobState<Preparation: JobPreparation, Outcome: Sendable>: Sendable
 
     public mutating func apply(_ event: JobEvent<Preparation, Outcome>) {
         switch event {
+        case .preparing(let bytesRead, let totalBytes):
+            preparationBytesRead = bytesRead
+            preparationTotalBytes = totalBytes
         case .prepared(let preparation):
             self.preparation = preparation
             sizes = preparation.itemSizes
