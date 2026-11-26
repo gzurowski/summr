@@ -12,6 +12,10 @@ extension VerifyJob.Preparation: JobPreparation {
     public var itemSizes: [Int] { items.map(\.size) }
 }
 
+extension Par2VerifyJob.Preparation: JobPreparation {
+    public var itemSizes: [Int] { items.map(\.size) }
+}
+
 /// The state of a job, built up from its events.
 public struct JobState<Preparation: JobPreparation, Outcome: Sendable>: Sendable {
     public enum Status: Sendable {
