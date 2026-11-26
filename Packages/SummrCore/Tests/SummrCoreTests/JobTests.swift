@@ -260,6 +260,18 @@ struct Par2VerifyJobTests {
         #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
     }
 
+    @Test func padsSlicesLargerThanAChunk() async throws {
+        let writer = Par2Writer(
+            [("intact.txt", fox), ("damaged.txt", fox)], sliceSize: 2 * FileDigester.chunkSize + 4)
+        try folder.file("intact.txt", fox)
+        try folder.file("damaged.txt", damaged(fox))
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+    }
+
     @Test func findsDamagedSliceWithMatchingCRC() async throws {
         // Both have the CRC-32 4DDB0C25.
         let writer = Par2Writer([("word.txt", Array("plumless".utf8))])

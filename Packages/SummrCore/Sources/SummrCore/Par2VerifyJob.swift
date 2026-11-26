@@ -134,7 +134,7 @@ public enum Par2VerifyJob {
             hashes.update(chunk)
             bytesRead += chunk.count
         }
-        let actual = hashes.finalize()
+        let actual = try hashes.finalize()
         let damaged = slices.indices.count { $0 >= actual.count || actual[$0] != slices[$0].md5 }
         if damaged > 0 || bytesRead != item.file.length {
             return .damaged(damagedSlices: damaged)
@@ -203,12 +203,21 @@ private struct SliceHashes {
     }
 
     /// Pads a partial last slice with zeros, as the set's checksums do.
-    func finalize() -> [Par2Set.Hash] {
+    /// Throws `CancellationError` if the current task is cancelled.
+    func finalize() throws -> [Par2Set.Hash] {
         guard position % sliceSize != 0 else {
             return hashes
         }
         var md5 = md5
-        md5.update(data: [UInt8](repeating: 0, count: sliceSize - position % sliceSize))
+        var padding = sliceSize - position % sliceSize
+        // In chunks, since a set can declare slices larger than memory.
+        let zeros = [UInt8](repeating: 0, count: min(padding, FileDigester.chunkSize))
+        while padding > 0 {
+            try Task.checkCancellation()
+            let count = min(padding, zeros.count)
+            md5.update(data: zeros[..<count])
+            padding -= count
+        }
         return hashes + [Par2Set.Hash(md5.finalize())]
     }
 }
