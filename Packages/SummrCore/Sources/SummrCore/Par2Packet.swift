@@ -50,24 +50,34 @@ extension Par2Packet {
         defer { close(descriptor) }
         let file = try RandomAccessFile(descriptor: descriptor)
 
+        // A damaged packet can be read past where reading resumes, so only further positions count.
+        var furthest = 0
+        func advance(to position: Int) {
+            guard position > furthest else {
+                return
+            }
+            furthest = position
+            progress(position)
+        }
+
         var packets: [Par2Packet] = []
         var offset = 0
         while offset + headerSize <= file.size {
             try Task.checkCancellation()
-            guard let found = try packet(at: offset, in: file, url: url, progress: progress) else {
+            guard let found = try packet(at: offset, in: file, url: url, progress: advance) else {
                 // Damaged, or not a packet at all: resume at the next magic sequence.
                 guard let next = try file.firstOffset(of: magic, after: offset) else {
                     break
                 }
                 offset = next
-                progress(offset)
+                advance(to: offset)
                 continue
             }
             if let packet = found.packet {
                 packets.append(packet)
             }
             offset += found.length
-            progress(offset)
+            advance(to: offset)
         }
         return packets
     }
