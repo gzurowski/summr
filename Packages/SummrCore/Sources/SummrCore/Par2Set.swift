@@ -46,6 +46,12 @@ public struct Par2Set: Hashable, Sendable {
         public var isRecoverable: Bool
     }
 
+    /// A file the set lists, but can't check: every copy of its description or slice checksums is damaged.
+    public struct UnknownFile: Hashable, Sendable {
+        public var id: Hash
+        public var isRecoverable: Bool
+    }
+
     public struct RecoverySlice: Hashable, Sendable {
         /// Tells the set's recovery slices apart; repair derives its coefficients from it.
         public var exponent: Int
@@ -61,6 +67,8 @@ public struct Par2Set: Hashable, Sendable {
     public var sliceSize: Int
     /// Recoverable files first, each group in the order of the main packet.
     public var files: [File]
+    /// The files left out of `files`, in the same order.
+    public var unknownFiles: [UnknownFile]
     /// One per exponent, sorted by it.
     public var recoverySlices: [RecoverySlice]
 }
@@ -69,14 +77,10 @@ public struct Par2Set: Hashable, Sendable {
 public enum Par2Error: Error, Hashable, Sendable, LocalizedError {
     /// No intact main packet, the packet that defines a set.
     case noRecoverySet
-    /// Every copy of the description or slice checksums of `count` files is damaged.
-    case missingFileDetails(count: Int)
 
     public var errorDescription: String? {
         switch self {
         case .noRecoverySet: "No PAR2 recovery set found"
-        case .missingFileDetails(let count):
-            "The details of \(count) \(count == 1 ? "file" : "files") are damaged"
         }
     }
 }
@@ -118,11 +122,10 @@ extension Par2Set {
             }
         }
 
-        var files: [File] = []
-        let fileIDs = recoverableIDs.map { ($0, true) } + otherIDs.map { ($0, false) }
-        for (fileID, isRecoverable) in fileIDs {
+        /// Nil if the file's description or slice checksums are missing.
+        func file(_ fileID: Hash, isRecoverable: Bool) -> File? {
             guard let description = descriptions[fileID] else {
-                continue
+                return nil
             }
             let sliceCount =
                 description.length / sliceSize + (description.length % sliceSize == 0 ? 0 : 1)
@@ -130,20 +133,27 @@ extension Par2Set {
             let slices = checksums[fileID] ?? (sliceCount == 0 ? [] : nil)
             // Only repair needs to know which slices are damaged, so files it can't recover may go without.
             guard slices?.count == sliceCount || (slices == nil && !isRecoverable) else {
+                return nil
+            }
+            return File(
+                id: fileID, name: description.name, length: description.length,
+                md5: description.md5,
+                slices: slices, isRecoverable: isRecoverable)
+        }
+
+        var files: [File] = []
+        var unknownFiles: [UnknownFile] = []
+        let fileIDs = recoverableIDs.map { ($0, true) } + otherIDs.map { ($0, false) }
+        for (fileID, isRecoverable) in fileIDs {
+            guard let file = file(fileID, isRecoverable: isRecoverable) else {
+                unknownFiles.append(UnknownFile(id: fileID, isRecoverable: isRecoverable))
                 continue
             }
-            files.append(
-                File(
-                    id: fileID, name: description.name, length: description.length,
-                    md5: description.md5,
-                    slices: slices, isRecoverable: isRecoverable))
-        }
-        guard files.count == fileIDs.count else {
-            throw Par2Error.missingFileDetails(count: fileIDs.count - files.count)
+            files.append(file)
         }
 
         self.init(
-            id: id, sliceSize: sliceSize, files: files,
+            id: id, sliceSize: sliceSize, files: files, unknownFiles: unknownFiles,
             recoverySlices: recoverySlices.values.sorted { $0.exponent < $1.exponent })
     }
 
