@@ -260,6 +260,18 @@ struct Par2VerifyJobTests {
         #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
     }
 
+    @Test func findsDamagedSliceWithMatchingCRC() async throws {
+        // Both have the CRC-32 4DDB0C25.
+        let writer = Par2Writer([("word.txt", Array("plumless".utf8))])
+        try folder.file("word.txt", Array("buckeroo".utf8))
+        let par2File = try folder.file("files.par2", writer.index)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
+        #expect(!tally(of: events).canRepair)
+    }
+
     @Test func talliesTheRecoverySlicesRepairNeeds() async throws {
         let writer = Par2Writer([("damaged.txt", fox), ("missing.txt", digits)])
         try folder.file("damaged.txt", damaged(fox))

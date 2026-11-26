@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import zlib
 
 /// Checks the files of a PAR2 recovery set, and whether its recovery slices can repair them.
 public enum Par2VerifyJob {
@@ -118,26 +117,29 @@ public enum Par2VerifyJob {
         return Preparation(set: set, items: items)
     }
 
-    /// Reads the file once: its MD5 hash tells whether it's intact, and if it isn't, the CRC-32s
-    /// of its slices tell which are damaged. Computing them costs little next to the MD5 hash.
+    /// Reads the file once to compare the MD5 hash of each slice, as par2cmdline does: if they all
+    /// match and the file has its length, its whole MD5 hash adds nothing. CRC-32s would be faster,
+    /// but a damaged slice can have the same CRC-32.
     private static func check(_ item: Item, sliceSize: Int, progress: (Int) -> Void) throws
         -> Outcome
     {
-        var md5 = Insecure.MD5()
-        var crcs = SliceCRCs(sliceSize: sliceSize, length: item.file.length)
-        try FileDigester.forEachChunk(of: item.url, progress: progress) { chunk in
-            md5.update(bufferPointer: chunk)
-            crcs.update(chunk)
-        }
-        if Par2Set.Hash(md5.finalize()) == item.file.md5 {
-            return .intact
-        }
         guard let slices = item.file.slices else {
-            return .damaged(damagedSlices: nil)
+            let md5 = try FileDigester.digest(of: item.url, algorithm: .md5, progress: progress)
+            return md5 == item.file.md5.description ? .intact : .damaged(damagedSlices: nil)
         }
-        let actual = crcs.finalize()
-        let damaged = slices.indices.count { $0 >= actual.count || actual[$0] != slices[$0].crc32 }
-        return .damaged(damagedSlices: damaged)
+
+        var hashes = SliceHashes(sliceSize: sliceSize, length: item.file.length)
+        var bytesRead = 0
+        try FileDigester.forEachChunk(of: item.url, progress: progress) { chunk in
+            hashes.update(chunk)
+            bytesRead += chunk.count
+        }
+        let actual = hashes.finalize()
+        let damaged = slices.indices.count { $0 >= actual.count || actual[$0] != slices[$0].md5 }
+        if damaged > 0 || bytesRead != item.file.length {
+            return .damaged(damagedSlices: damaged)
+        }
+        return .intact
     }
 
     public static func tally(_ state: State) -> Tally {
@@ -176,13 +178,13 @@ public enum Par2VerifyJob {
     }
 }
 
-/// The CRC-32 of each slice of a file, from its contents chunk by chunk.
+/// The MD5 hash of each slice of a file, from its contents chunk by chunk.
 /// Data past the file's length in the set is left out, so it doesn't damage the last slice.
-private struct SliceCRCs {
+private struct SliceHashes {
     let sliceSize: Int
     let length: Int
-    var crcs: [UInt32] = []
-    var crc: uLong = 0
+    var hashes: [Par2Set.Hash] = []
+    var md5 = Insecure.MD5()
     var position = 0
 
     mutating func update(_ chunk: UnsafeRawBufferPointer) {
@@ -190,24 +192,23 @@ private struct SliceCRCs {
         var offset = 0
         while offset < end {
             let count = min(end - offset, sliceSize - position % sliceSize)
-            crc = crc32_z(
-                crc, chunk.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Bytef.self),
-                count)
+            md5.update(bufferPointer: UnsafeRawBufferPointer(rebasing: chunk[offset..<offset + count]))
             offset += count
             position += count
             if position % sliceSize == 0 {
-                crcs.append(UInt32(crc))
-                crc = 0
+                hashes.append(Par2Set.Hash(md5.finalize()))
+                md5 = Insecure.MD5()
             }
         }
     }
 
     /// Pads a partial last slice with zeros, as the set's checksums do.
-    func finalize() -> [UInt32] {
+    func finalize() -> [Par2Set.Hash] {
         guard position % sliceSize != 0 else {
-            return crcs
+            return hashes
         }
-        let zeros = [UInt8](repeating: 0, count: sliceSize - position % sliceSize)
-        return crcs + [UInt32(crc32_z(crc, zeros, zeros.count))]
+        var md5 = md5
+        md5.update(data: [UInt8](repeating: 0, count: sliceSize - position % sliceSize))
+        return hashes + [Par2Set.Hash(md5.finalize())]
     }
 }
