@@ -285,10 +285,11 @@ struct Par2VerifyJobTests {
     }
 
     @Test func padsSlicesLargerThanAChunk() async throws {
-        let writer = Par2Writer(
-            [("intact.txt", fox), ("damaged.txt", fox)], sliceSize: 2 * FileDigester.chunkSize + 4)
-        try folder.file("intact.txt", fox)
-        try folder.file("damaged.txt", damaged(fox))
+        let sliceSize = 2 * FileDigester.chunkSize + 4
+        let contents = (0..<sliceSize + 43).map { UInt8(truncatingIfNeeded: $0) }
+        let writer = Par2Writer([("intact.bin", contents), ("damaged.bin", contents)], sliceSize: sliceSize)
+        try folder.file("intact.bin", contents)
+        try folder.file("damaged.bin", damaged(contents))
         let par2File = try folder.file("files.par2", writer.index)
 
         let events = await Par2VerifyJob.events(for: par2File).all()
@@ -296,10 +297,28 @@ struct Par2VerifyJobTests {
         #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
     }
 
+    @Test func comparesFileOfOneSliceByItsMD5() async throws {
+        // Padding these files to the slice size would take forever.
+        let writer = Par2Writer([("intact.txt", fox), ("damaged.txt", fox)], sliceSize: Int.max - 3)
+        try folder.file("intact.txt", fox)
+        try folder.file("damaged.txt", damaged(fox))
+        // Not the checksums of the slices, which would take as long.
+        let checksums = (0..<2).map {
+            writer.packet("PAR 2.0\0IFSC\0\0\0\0", writer.fileID($0) + Array(repeating: 0, count: 20))
+        }
+        let par2File = try folder.file(
+            "files.par2",
+            writer.main + writer.description(0) + checksums[0] + writer.description(1) + checksums[1])
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: 1)])
+    }
+
     @Test func findsDamagedSliceWithMatchingCRC() async throws {
-        // Both have the CRC-32 4DDB0C25.
-        let writer = Par2Writer([("word.txt", Array("plumless".utf8))])
-        try folder.file("word.txt", Array("buckeroo".utf8))
+        // The second slices have the same CRC-32, 4DDB0C25.
+        let writer = Par2Writer([("words.txt", Array("abcdefghplumless".utf8))])
+        try folder.file("words.txt", Array("abcdefghbuckeroo".utf8))
         let par2File = try folder.file("files.par2", writer.index)
 
         let events = await Par2VerifyJob.events(for: par2File).all()
