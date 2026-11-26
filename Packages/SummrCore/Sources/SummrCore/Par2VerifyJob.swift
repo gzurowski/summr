@@ -1,7 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// Checks the files of a PAR2 recovery set, and whether its recovery slices can repair them.
+/// Checks the files of a PAR2 recovery set, and whether it has enough recovery slices to repair
+/// them.
 public enum Par2VerifyJob {
     public enum Outcome: Hashable, Sendable {
         case intact
@@ -32,7 +33,8 @@ public enum Par2VerifyJob {
     public typealias Event = JobEvent<Preparation, Outcome>
     public typealias State = JobState<Preparation, Outcome>
 
-    /// How many finished items ended in each outcome, and whether repair can restore them.
+    /// How many finished items ended in each outcome, and how many recovery slices repairing them
+    /// takes.
     public struct Tally: Hashable, Sendable {
         public var intact = 0
         public var damaged = 0
@@ -49,8 +51,11 @@ public enum Par2VerifyJob {
 
         public var failed: Int { damaged + missing + unreadable }
 
-        /// Whether repair can restore every failed file.
-        public var canRepair: Bool {
+        /// Whether there are enough recovery slices to restore every failed file, as par2cmdline's
+        /// verify reports it. Repair can still fail: recovery slices with some combinations of
+        /// exponents can't rebuild some combinations of damaged slices, which only shows when
+        /// repair solves for them.
+        public var hasEnoughRecoverySlices: Bool {
             unrecoverable == 0 && !hasUnknownRecoverableFiles && neededSlices <= recoverySlices
         }
     }

@@ -267,7 +267,7 @@ struct Par2VerifyJobTests {
         // As `par2 verify` reports it: 16 of 21 slices available, and 4 recovery slices.
         let tally = tally(of: damaged)
         #expect(tally == Par2VerifyJob.Tally(damaged: 2, missing: 1, neededSlices: 5, recoverySlices: 4))
-        #expect(!tally.canRepair)
+        #expect(!tally.hasEnoughRecoverySlices)
     }
 
     @Test func checksSlicesAcrossChunks() async throws {
@@ -324,7 +324,7 @@ struct Par2VerifyJobTests {
         let events = await Par2VerifyJob.events(for: par2File).all()
 
         #expect(outcomes(of: events) == [.damaged(damagedSlices: 1)])
-        #expect(!tally(of: events).canRepair)
+        #expect(!tally(of: events).hasEnoughRecoverySlices)
     }
 
     @Test func talliesTheRecoverySlicesRepairNeeds() async throws {
@@ -340,9 +340,9 @@ struct Par2VerifyJobTests {
 
         // One slice of damaged.txt, both of missing.txt.
         #expect(tooFew == Par2VerifyJob.Tally(damaged: 1, missing: 1, neededSlices: 3, recoverySlices: 2))
-        #expect(!tooFew.canRepair)
+        #expect(!tooFew.hasEnoughRecoverySlices)
         #expect(enough.recoverySlices == 3)
-        #expect(enough.canRepair)
+        #expect(enough.hasEnoughRecoverySlices)
         #expect(fromRecoveryFile == enough)
     }
 
@@ -359,7 +359,7 @@ struct Par2VerifyJobTests {
         #expect(outcomes(of: events) == [.intact, .damaged(damagedSlices: nil)])
         let tally = tally(of: events)
         #expect(tally == Par2VerifyJob.Tally(intact: 1, damaged: 1, unrecoverable: 1))
-        #expect(!tally.canRepair)
+        #expect(!tally.hasEnoughRecoverySlices)
     }
 
     @Test func cannotRepairWithoutTheDetailsOfEveryRecoverableFile() async throws {
@@ -377,7 +377,7 @@ struct Par2VerifyJobTests {
         let tally = tally(of: events)
         #expect(
             tally == Par2VerifyJob.Tally(damaged: 1, neededSlices: 1, recoverySlices: 1, hasUnknownRecoverableFiles: true))
-        #expect(!tally.canRepair)
+        #expect(!tally.hasEnoughRecoverySlices)
     }
 
     @Test func reportsWhyTheSetCantBeRead() async throws {
