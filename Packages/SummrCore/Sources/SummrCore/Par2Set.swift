@@ -157,6 +157,12 @@ extension Par2Set {
             recoverySlices: recoverySlices.values.sorted { $0.exponent < $1.exponent })
     }
 
+    /// Whether `url` is named like a .par2 file, such as `name.par2` or `name.vol00+01.par2`,
+    /// ignoring case.
+    public static func isPar2File(_ url: URL) -> Bool {
+        baseName(of: url.lastPathComponent) != nil
+    }
+
     /// The .par2 files of the set that `url` belongs to, judged by their names: `name.par2` and the
     /// recovery files `name.vol00+01.par2`, `name.vol01+02.par2` and so on, in `url`'s folder.
     /// `url` comes first, so its set is the one that `init(_:)` assembles.

@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 final class AppModel {
     enum Job {
         case verify(checksumFiles: [URL], VerifyJob.State)
+        case par2(par2File: URL, Par2VerifyJob.State)
         case create(inputs: [URL], CreateJob.State)
     }
 
@@ -58,6 +59,9 @@ final class AppModel {
     private(set) var generation = 0
 
     var title: String {
+        if case .par2(let par2File, _) = job {
+            return par2File.lastPathComponent
+        }
         guard case .verify(let checksumFiles, _) = job, let first = checksumFiles.first else {
             return "Summr"
         }
@@ -68,12 +72,22 @@ final class AppModel {
     }
 
     var isVerifying: Bool {
-        if case .verify = job { true } else { false }
+        switch job {
+        case .verify, .par2: true
+        case .create, nil: false
+        }
+    }
+
+    var isVerifyingPar2: Bool {
+        if case .par2 = job { true } else { false }
     }
 
     /// The algorithm of what the window shows: the checksum files' while verifying, nil if they
-    /// use several, and otherwise the algorithm of new checksum files.
+    /// use several or it's a PAR2 recovery set, and otherwise the algorithm of new checksum files.
     var shownAlgorithm: HashAlgorithm? {
+        if isVerifyingPar2 {
+            return nil
+        }
         guard case .verify(let checksumFiles, _) = job else {
             return algorithm
         }
@@ -176,7 +190,8 @@ final class AppModel {
         phase = .stopped
     }
 
-    /// Only checksum files start a verify job; anything else starts a create job for everything given.
+    /// Only checksum files start a verify job, and only .par2 files a PAR2 job, which verifies the
+    /// set of the first; anything else starts a create job for everything given.
     private func start(_ urls: [URL]) {
         task?.cancel()
         generation += 1
@@ -185,6 +200,16 @@ final class AppModel {
         remainingTime = nil
         selectedRows = []
 
+        if let par2File = urls.first, urls.allSatisfy(Par2Set.isPar2File) {
+            job = .par2(par2File: par2File, Par2VerifyJob.State())
+            let events = Par2VerifyJob.events(for: par2File, parallelism: settings.parallelism)
+            task = Task {
+                await run(events, generation: generation) {
+                    self.job = .par2(par2File: par2File, $0)
+                }
+            }
+            return
+        }
         if urls.allSatisfy({ HashAlgorithm(checksumFile: $0) != nil }) {
             job = .verify(checksumFiles: urls, VerifyJob.State())
             let events = VerifyJob.events(for: urls, parallelism: settings.parallelism)

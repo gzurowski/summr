@@ -32,13 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
 
         let checksumFiles = urls.filter { HashAlgorithm(checksumFile: $0) != nil }
-        guard !checksumFiles.isEmpty else {
-            error.pointee = "Choose checksum files to verify, such as .md5, .sha256 or .sfv files."
+        let par2Files = urls.filter(Par2Set.isPar2File)
+        // Checksum files and PAR2 files take different jobs, and Summr runs one at a time.
+        let files = checksumFiles.isEmpty ? par2Files : checksumFiles
+        guard !files.isEmpty else {
+            error.pointee =
+                "Choose checksum or PAR2 files to verify, such as .md5, .sha256, .sfv or .par2 files."
             return
         }
 
         NSWorkspace.shared.open(
-            checksumFiles, withApplicationAt: Bundle.main.bundleURL,
+            files, withApplicationAt: Bundle.main.bundleURL,
             configuration: NSWorkspace.OpenConfiguration())
     }
 }

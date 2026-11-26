@@ -58,6 +58,12 @@ targets:
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [sha512]
+          # Binary, unlike checksum files. Recovery files are named like name.vol00+01.par2.
+          - UTTypeIdentifier: net.zurowski.summr.par2
+            UTTypeDescription: PAR2 recovery file
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [par2]
         # macOS asks once before reading files in these locations:
         NSDesktopFolderUsageDescription: &access Summr reads the files you give it, and the files listed in checksum files, to hash them.
         NSDocumentsFolderUsageDescription: *access
@@ -75,6 +81,11 @@ targets:
               - net.zurowski.summr.sha1
               - net.zurowski.summr.sha256
               - net.zurowski.summr.sha512
+          # Register double-click handler for PAR2 files
+          - CFBundleTypeName: PAR2 recovery file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [net.zurowski.summr.par2]
           # Accept any file or folder on the Dock icon
           - CFBundleTypeName: File or folder
             CFBundleTypeRole: Viewer
@@ -93,6 +104,7 @@ targets:
               - net.zurowski.summr.sha1
               - net.zurowski.summr.sha256
               - net.zurowski.summr.sha512
+              - net.zurowski.summr.par2
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.zurowski.summr
