@@ -3,6 +3,9 @@ import Foundation
 /// What a create or verify job reports while it runs.
 /// Items are referred to by their index in the list reported by `prepared`.
 public enum JobEvent<Preparation: Sendable, Outcome: Sendable>: Sendable {
+    /// How much a job that reads a lot to find its items has read, before `prepared`. Reported
+    /// first with nothing read, then at most every `Job.progressInterval`.
+    case preparing(bytesRead: Int, totalBytes: Int)
     /// Everything the job will hash, reported once before any item starts.
     case prepared(Preparation)
     case started(index: Int)

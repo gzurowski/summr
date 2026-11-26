@@ -25,7 +25,7 @@ private final class EventLog<Event: Sendable>: Sendable {
 }
 
 private func preparation<P, O>(of events: [JobEvent<P, O>]) throws -> P {
-    let preparation: P? = if case .prepared(let preparation) = events.first { preparation } else { nil }
+    let preparation = events.lazy.compactMap { if case .prepared(let preparation) = $0 { preparation } else { nil } }.first
     return try #require(preparation)
 }
 
@@ -76,6 +76,8 @@ struct CreateJobTests {
         var mostRunning = 0
         for event in events.dropFirst() {
             switch event {
+            case .preparing:
+                Issue.record("Reported reading before scanning")
             case .prepared:
                 Issue.record("Prepared twice")
             case .started(let index):
@@ -327,6 +329,19 @@ struct Par2VerifyJobTests {
         #expect(!tally(of: events).hasEnoughRecoverySlices)
     }
 
+    @Test func reportsHowMuchItReadsFirst() async throws {
+        let writer = Par2Writer([("fox.txt", fox)])
+        try folder.file("fox.txt", fox)
+        let par2File = try folder.file("files.par2", writer.index)
+        let recoverySlices = writer.recoverySlice(0) + writer.recoverySlice(1)
+        try folder.file("files.vol00+02.par2", recoverySlices)
+
+        let events = await Par2VerifyJob.events(for: par2File).all()
+
+        #expect(events.first == .preparing(bytesRead: 0, totalBytes: writer.index.count + recoverySlices.count))
+        #expect(try preparation(of: events).items.count == 1)
+    }
+
     @Test func talliesTheRecoverySlicesRepairNeeds() async throws {
         let writer = Par2Writer([("damaged.txt", fox), ("missing.txt", digits)])
         try folder.file("damaged.txt", damaged(fox))
@@ -387,19 +402,22 @@ struct Par2VerifyJobTests {
         for (par2File, failure) in [(notPar2, ReadError(Par2Error.noRecoverySet)), (missing, ReadError(.ENOENT))] {
             let events = await Par2VerifyJob.events(for: par2File).all()
 
-            #expect(events.count == 1)
+            // Reading, then the failure.
+            #expect(events.count == 2)
             #expect(try preparation(of: events).failure == failure)
         }
     }
 
-    @Test func reportsNothingWhenCancelled() async throws {
+    @Test func reportsNoSetWhenCancelled() async throws {
         try folder.file("fox.txt", fox)
-        let par2File = try folder.file("files.par2", Par2Writer([("fox.txt", fox)]).index)
+        let index = Par2Writer([("fox.txt", fox)]).index
+        let par2File = try folder.file("files.par2", index)
         let log = EventLog<Par2VerifyJob.Event>()
         withUnsafeCurrentTask { $0?.cancel() }
 
         await Par2VerifyJob.run(par2File, report: log.append)
 
-        #expect(log.events.isEmpty)
+        // Only what it was about to read.
+        #expect(log.events == [.preparing(bytesRead: 0, totalBytes: index.count)])
     }
 }

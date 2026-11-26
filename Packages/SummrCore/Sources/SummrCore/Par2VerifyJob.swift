@@ -74,7 +74,7 @@ public enum Par2VerifyJob {
         _ par2File: URL, parallelism: Parallelism = .automatic,
         report: @escaping @Sendable (Event) -> Void
     ) async {
-        let preparation = prepare(par2File)
+        let preparation = prepare(par2File, report: report)
         // Reading the .par2 files may have been stopped part way.
         guard !Task.isCancelled else {
             return
@@ -99,14 +99,32 @@ public enum Par2VerifyJob {
         }
     }
 
-    private static func prepare(_ par2File: URL) -> Preparation {
+    /// Reads the set, reporting how much of its .par2 files it has read: their recovery slices
+    /// can take a while.
+    private static func prepare(_ par2File: URL, report: (Event) -> Void) -> Preparation {
+        let urls = Par2Set.par2Files(alongside: par2File)
+        let sizes = urls.map { (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+        let totalBytes = sizes.reduce(0, +)
+        report(.preparing(bytesRead: 0, totalBytes: totalBytes))
+        var bytesBefore = 0
+        var lastReport = ContinuousClock.now
+        func progress(_ bytesRead: Int) {
+            let now = ContinuousClock.now
+            guard now - lastReport >= Job.progressInterval else {
+                return
+            }
+            lastReport = now
+            report(.preparing(bytesRead: bytesBefore + bytesRead, totalBytes: totalBytes))
+        }
+
         let set: Par2Set
         do {
-            var packets = try Par2Packet.read(from: par2File)
+            var packets = try Par2Packet.read(from: par2File, progress: progress)
             // Each .par2 file of a set repeats the packets that describe its files, so the others
             // only add recovery slices.
-            for url in Par2Set.par2Files(alongside: par2File).dropFirst() {
-                packets += (try? Par2Packet.read(from: url)) ?? []
+            for index in urls.indices.dropFirst() {
+                bytesBefore += sizes[index - 1]
+                packets += (try? Par2Packet.read(from: urls[index], progress: progress)) ?? []
             }
             set = try Par2Set(packets)
         } catch {

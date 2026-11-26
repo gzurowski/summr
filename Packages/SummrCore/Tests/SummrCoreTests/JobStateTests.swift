@@ -27,6 +27,16 @@ struct JobStateTests {
         #expect(state.fractionCompleted == 10.0 / 15.0)
     }
 
+    @Test func tracksBytesReadBeforeTheItems() {
+        var state = Par2VerifyJob.State()
+        state.apply(.preparing(bytesRead: 0, totalBytes: 100))
+        state.apply(.preparing(bytesRead: 40, totalBytes: 100))
+
+        #expect(state.preparationBytesRead == 40)
+        #expect(state.preparationTotalBytes == 100)
+        #expect(state.preparation == nil)
+    }
+
     @Test func capsBytesOfFileThatGrewAtItsScannedSize() {
         var state = CreateJob.State()
         state.apply(.prepared(files(sizes: [5])))
