@@ -20,6 +20,16 @@ and verifies [PAR2](https://en.wikipedia.org/wiki/Parchive) recovery sets.
 - Hashes several files in parallel (when running on SSD).
 - No ads and no data collection.
 
+## Installation
+
+Install with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask gzurowski/tap/summr
+```
+
+Or download the zip file from the [latest release](https://github.com/gzurowski/summr/releases/latest), unzip it and move Summr to the Applications folder.
+
 ## License
 
 Summr is licensed under the [MIT License](LICENSE).
