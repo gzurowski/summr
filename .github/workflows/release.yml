@@ -49,3 +49,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" build/release/Summr-*.zip* --verify-tag --generate-notes
+
+  # Update the Homebrew tap with the new release
+  homebrew:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gzurowski/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - name: Update the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256=$(gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --output - | cut -d ' ' -f 1)
+          sed -i -e "s/^  version \".*\"/  version \"${GITHUB_REF_NAME#v}\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha256\"/" Casks/summr.rb
+          git diff
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          title="Update Summr to ${GITHUB_REF_NAME#v}"
+          branch="summr-${GITHUB_REF_NAME#v}"
+          git switch -c "$branch"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -am "$title"
+          git push origin "$branch"
+          gh pr create --head "$branch" --title "$title" --body "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
